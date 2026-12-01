@@ -132,7 +132,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                   {settings.academicYear && (
                     <>
                       <span className="text-[#F5C43D]/60">•</span>
-                      <span>ปีการศึกษา {settings.academicYear}</span>
+                      <span>{settings.academicYear}</span>
                     </>
                   )}
                 </div>
@@ -186,7 +186,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
             )}
           </div>
 
-          <div className="no-scrollbar mt-3 flex items-center gap-2 overflow-x-auto pb-0.5">
+          <div className="no-scrollbar mt-3 flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
             <button
               type="button"
               onClick={() => {
