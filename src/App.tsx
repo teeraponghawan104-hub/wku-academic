@@ -10,14 +10,25 @@ type RouteView = 'public' | 'admin';
 
 const BASE_PATH = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
 
-function readRouteFromPath(): RouteView {
+function cleanRootUrl(): string {
+  return `${BASE_PATH}/`;
+}
+
+function hasAdminUrlHint(): boolean {
   const path = window.location.pathname;
   const rel = BASE_PATH && path.startsWith(BASE_PATH) ? path.slice(BASE_PATH.length) : path;
-  return rel.startsWith('/admin') ? 'admin' : 'public';
+  return rel.startsWith('/admin') || window.location.hash === '#admin';
+}
+
+function readInitialRoute(): RouteView {
+  if (hasAdminUrlHint()) return 'admin';
+  return (window.history.state as { view?: string } | null)?.view === 'admin'
+    ? 'admin'
+    : 'public';
 }
 
 export function App() {
-  const [route, setRoute] = useState<RouteView>(readRouteFromPath);
+  const [route, setRoute] = useState<RouteView>(readInitialRoute);
   const [publicData, setPublicData] = useState<PublicPortalData | null>(null);
   const [adminData, setAdminData] = useState<AdminPortalData | null>(null);
   const [authenticated, setAuthenticated] = useState(false);
@@ -33,17 +44,28 @@ export function App() {
     }, 3600);
   }, []);
 
-  const navigate = useCallback((next: RouteView) => {
-    const targetPath = next === 'admin' ? `${BASE_PATH}/admin` : `${BASE_PATH}/`;
-    if (window.location.pathname !== targetPath) {
-      window.history.pushState({}, '', targetPath);
-    }
-    setRoute(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  const navigate = useCallback(
+    (next: RouteView) => {
+      const rootUrl = cleanRootUrl();
+      if (route !== next || window.location.pathname !== rootUrl) {
+        window.history.pushState({ view: next }, '', rootUrl);
+      }
+      setRoute(next);
+      if (next === 'public' && authenticated) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [route, authenticated]
+  );
 
   useEffect(() => {
-    const onPopState = () => setRoute(readRouteFromPath());
+    if (hasAdminUrlHint()) {
+      window.history.replaceState({ view: 'admin' }, '', cleanRootUrl());
+    }
+    const onPopState = (event: PopStateEvent) => {
+      const stateView = (event.state as { view?: string } | null)?.view;
+      setRoute(stateView === 'admin' ? 'admin' : 'public');
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
@@ -151,25 +173,26 @@ export function App() {
 
   return (
     <>
-      {route === 'admin' ? (
-        authenticated && adminData ? (
-          <AdminPanel
-            data={adminData}
-            onDataChange={handleAdminDataChange}
-            onViewPublic={() => navigate('public')}
-            onLogout={handleLogout}
-            onNotify={showToast}
-          />
-        ) : (
-          <AdminLogin
-            settings={publicData.settings}
-            isDefaultPassword={isDefaultPassword}
-            onSuccess={handleLoginSuccess}
-            onBack={() => navigate('public')}
-          />
-        )
+      {route === 'admin' && authenticated && adminData ? (
+        <AdminPanel
+          data={adminData}
+          onDataChange={handleAdminDataChange}
+          onViewPublic={() => navigate('public')}
+          onLogout={handleLogout}
+          onNotify={showToast}
+        />
       ) : (
-        <PortalView data={publicData} onOpenAdmin={() => navigate('admin')} />
+        <>
+          <PortalView data={publicData} onOpenAdmin={() => navigate('admin')} />
+          {route === 'admin' && (
+            <AdminLogin
+              settings={publicData.settings}
+              isDefaultPassword={isDefaultPassword}
+              onSuccess={handleLoginSuccess}
+              onBack={() => navigate('public')}
+            />
+          )}
+        </>
       )}
 
       {toast && (

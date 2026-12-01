@@ -985,6 +985,46 @@ export function AdminPanel({
                   />
                 </div>
               </div>
+
+              <div className="space-y-3 rounded-xl border border-[#dce3ec] bg-white p-6">
+                <div className="border-b border-[#E6EDF7] pb-2">
+                  <h2 className="text-[16px] leading-[24px] font-semibold text-[#1b1b1b]">
+                    ตั้งค่าลิงก์เว็บไซต์ให้สั้นลง (โดเมนโรงเรียน / ลิงก์สั้น)
+                  </h2>
+                  <p className="mt-1 text-[13px] leading-[18px] text-[#64748b]">
+                    ระบบซ่อน <code className="font-semibold text-[#1b1b1b]">/admin</code> ออกจากแถบ URL ให้แล้ว
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-[#dce3ec] bg-[#f8fafc] p-3 text-[13px] leading-[20px]">
+                  <p className="font-semibold text-[#0058e0]">
+                    1. ใช้โดเมนโรงเรียน: academic.worakhun.ac.th
+                  </p>
+                  <p className="mt-1 text-[#475569]">
+                    ให้ผู้ดูแลโดเมนตั้ง DNS ดังนี้:
+                  </p>
+                  <div className="mt-1.5 space-y-0.5 font-mono text-[12px] text-[#1b1b1b]">
+                    <div>Type: <strong>CNAME</strong></div>
+                    <div>Name: <strong>academic</strong></div>
+                    <div>Target: <strong>teeraponghawan104-hub.github.io</strong></div>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-[#dce3ec] bg-[#f8fafc] p-3 text-[13px] leading-[20px]">
+                  <p className="font-semibold text-[#0058e0]">
+                    2. ลิงก์สั้นฟรี: worakhun-academic.vercel.app
+                  </p>
+                  <a
+                    href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fteeraponghawan104-hub%2Fworakhun-academic&project-name=worakhun-academic"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0058e0] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#0044b3]"
+                  >
+                    <span>เปิดใช้บน Vercel ใน 1 คลิก</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </div>
             </div>
           </div>
         )}
