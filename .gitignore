@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-pages/
+.env.local
+*.tmp
+*.log
+server/data/portal-data.json

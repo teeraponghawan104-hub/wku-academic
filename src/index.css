@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Prompt", "Sarabun", system-ui, sans-serif;
+  --font-sans: "Sarabun", "Prompt", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #F3F6FB;
+    color: #0F2147;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100vh;
+  }
+}
+
+.font-heading {
+  font-family: var(--font-display);
+}
+
+/* Understated, flat work tile */
+.tile {
+  position: relative;
+  background: #FFFFFF;
+  border: 1px solid #DCE4F0;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.tile:hover {
+  background: #FAFBFD;
+  border-color: #1E4DB7;
+  box-shadow: 0 2px 8px rgba(15, 33, 71, 0.07);
+}
+
+.tile-icon {
+  background-color: #EEF3FC;
+  color: #143E96;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.tile:hover .tile-icon {
+  background-color: #143E96;
+  color: #FFFFFF;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 33, 71, 0.18);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 33, 71, 0.34);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
