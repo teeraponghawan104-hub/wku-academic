@@ -262,12 +262,12 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
 
       {/* 2. Sticky Royal-Blue Navbar (#0058e0) */}
       <nav className="sticky top-0 z-30 border-b border-[#0044b3] bg-[#0058e0] text-white shadow-xs">
-        <div className="mx-auto flex max-w-[1170px] items-center justify-between gap-3 px-4">
-          <div className="no-scrollbar flex items-center overflow-x-auto text-[14px] font-medium sm:text-[15px]">
+        <div className="mx-auto flex max-w-[1170px] items-center justify-between gap-2 px-4">
+          <div className="no-scrollbar flex items-center overflow-x-auto text-[13px] font-medium">
             <button
               type="button"
               onClick={resetFilters}
-              className={`shrink-0 cursor-pointer px-3.5 py-3.5 transition-colors hover:bg-[#0044b3] ${
+              className={`shrink-0 cursor-pointer px-2.5 py-3 transition-colors hover:bg-[#0044b3] ${
                 !isSearching && selectedCategory === 'all' ? 'bg-[#0044b3]' : ''
               }`}
             >
@@ -281,7 +281,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                   setSelectedCategory(cat.id);
                   if (isSearching) setSearchQuery('');
                 }}
-                className={`shrink-0 cursor-pointer px-3.5 py-3.5 transition-colors hover:bg-[#0044b3] ${
+                className={`shrink-0 cursor-pointer px-2.5 py-3 transition-colors hover:bg-[#0044b3] ${
                   !isSearching && selectedCategory === cat.id ? 'bg-[#0044b3]' : ''
                 }`}
               >
@@ -292,7 +292,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
               href="http://www.worakhun.ac.th/mainpage"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center gap-1 px-3.5 py-3.5 transition-colors hover:bg-[#0044b3]"
+              className="inline-flex shrink-0 items-center gap-1 px-2.5 py-3 transition-colors hover:bg-[#0044b3]"
             >
               <span>เว็บไซต์หลักโรงเรียน</span>
               <ExternalLink className="h-3.5 w-3.5 opacity-80" />
