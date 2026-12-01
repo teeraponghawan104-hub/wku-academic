@@ -138,3 +138,22 @@ export function formatThaiDate(isoString: string): string {
   const year = date.getFullYear() + 543;
   return `${day} ${month} ${year}`;
 }
+
+function stripPunctuation(s: string): string {
+  return s.toLowerCase().replace(/[\s.\-–—_/(),•]+/g, '');
+}
+
+export function matchesSearchQuery(fields: (string | undefined)[], rawQuery: string): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  const joined = fields.filter(Boolean).join(' ').toLowerCase();
+  const joinedStripped = stripPunctuation(joined);
+  const tokens = q.split(/\s+/).filter(Boolean);
+  return tokens.every((token) => {
+    const strippedToken = stripPunctuation(token);
+    return (
+      joined.includes(token) ||
+      (strippedToken.length > 0 && joinedStripped.includes(strippedToken))
+    );
+  });
+}

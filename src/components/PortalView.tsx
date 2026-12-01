@@ -1,7 +1,7 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Search, X } from 'lucide-react';
 import type { Category, PublicPortalData, WorkItem } from '../types';
-import { analyzeDriveUrl, formatThaiDate } from '../lib/driveUtils';
+import { analyzeDriveUrl, formatThaiDate, matchesSearchQuery } from '../lib/driveUtils';
 import { SchoolCrest } from '../lib/icons';
 import { api } from '../lib/api';
 
@@ -36,16 +36,18 @@ export function PortalView({ data, onOpenAdmin }: PortalViewProps) {
   const featuredCount = useMemo(() => items.filter((i) => i.featured).length, [items]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const hasQuery = query.trim().length > 0;
     return items.filter((item) => {
-      if (filter === 'featured' && !item.featured) return false;
-      if (filter !== 'all' && filter !== 'featured' && item.categoryId !== filter) return false;
-      if (!q) return true;
+      if (!hasQuery) {
+        if (filter === 'featured' && !item.featured) return false;
+        if (filter !== 'all' && filter !== 'featured' && item.categoryId !== filter) return false;
+      }
+      if (!hasQuery) return true;
       const cat = categoryMap.get(item.categoryId)?.name || '';
-      return [item.title, item.description, item.code, item.responsible, item.badge, cat]
-        .join(' ')
-        .toLowerCase()
-        .includes(q);
+      return matchesSearchQuery(
+        [item.title, item.description, item.code, item.responsible, item.badge, cat],
+        query,
+      );
     });
   }, [items, filter, query, categoryMap]);
 

@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, Plus, Search } from 'lucide-react';
 import type { AdminPortalData, Category, PortalSettings, WorkItem } from '../types';
-import { analyzeDriveUrl, formatThaiDate } from '../lib/driveUtils';
+import { analyzeDriveUrl, formatThaiDate, matchesSearchQuery } from '../lib/driveUtils';
 import { SchoolCrest } from '../lib/icons';
 import { api } from '../lib/api';
 import { WorkItemModal } from './WorkItemModal';
@@ -60,15 +60,11 @@ export function AdminPanel({
   }, [data.items]);
 
   const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return data.items.filter((item) => {
       if (filterCat !== 'all' && item.categoryId !== filterCat) return false;
-      if (!q) return true;
-      return (
-        item.title.toLowerCase().includes(q) ||
-        item.code.toLowerCase().includes(q) ||
-        item.responsible.toLowerCase().includes(q) ||
-        item.driveUrl.toLowerCase().includes(q)
+      return matchesSearchQuery(
+        [item.title, item.description, item.code, item.responsible, item.driveUrl, item.badge],
+        search,
       );
     });
   }, [data.items, search, filterCat]);
