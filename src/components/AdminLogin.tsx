@@ -38,30 +38,31 @@ export function AdminLogin({
   };
 
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-[#f6f5f1] px-4 py-8 text-[#1f2933]">
+    <div className="flex min-h-screen flex-col justify-center bg-[#F4F7FB] px-4 py-8 text-[#0B2149]">
       <div className="mx-auto w-full max-w-md">
         <button
           type="button"
           onClick={onBack}
-          className="mb-4 inline-flex cursor-pointer items-center gap-2 text-[14px] leading-[20px] font-medium text-[#667085] transition-colors duration-150 hover:text-[#1f2933]"
+          className="mb-4 inline-flex cursor-pointer items-center gap-2 text-[14px] leading-[20px] font-medium text-[#47608E] transition-colors duration-150 hover:text-[#15429C]"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>กลับหน้าหลัก</span>
         </button>
 
-        <div className="rounded-[6px] border border-[#dcdad3] bg-white">
-          <div className="border-b border-[#dcdad3] px-6 py-4">
+        <div className="overflow-hidden rounded-2xl border border-[#DCE4F2] bg-white shadow-[0_12px_32px_-12px_rgba(11,37,89,0.16)]">
+          <div className="border-b-[3px] border-[#EAB308] bg-gradient-to-br from-[#081D47] via-[#0B2559] to-[#133B8A] px-6 py-5 text-white">
             <div className="flex items-center gap-4">
               <SchoolCrest
                 logoUrl={settings.logoUrl}
                 shortName={settings.schoolShortName}
-                size={48}
+                size={56}
+                inverted
               />
               <div>
-                <h1 className="text-[24px] leading-[32px] font-semibold text-[#1f2933]">
+                <h1 className="font-display text-[20px] leading-[28px] font-bold text-white">
                   เข้าสู่ระบบผู้ดูแล
                 </h1>
-                <p className="mt-1 text-[14px] leading-[20px] text-[#667085]">
+                <p className="mt-0.5 text-[13px] leading-[18px] text-blue-100/90">
                   {settings.departmentName} {settings.schoolName}
                 </p>
               </div>
@@ -70,13 +71,13 @@ export function AdminLogin({
 
           <form onSubmit={handleSubmit} className="space-y-4 p-6">
             {error && (
-              <div className="rounded-[6px] border border-[#f5c2c0] bg-[#fef3f2] px-4 py-2 text-[14px] leading-[20px] text-[#b42318]">
+              <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-2.5 text-[14px] leading-[20px] text-[#B91C1C]">
                 {error}
               </div>
             )}
 
             <div>
-              <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1f2933]">
+              <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
                 ชื่อผู้ใช้
               </label>
               <input
@@ -85,12 +86,12 @@ export function AdminLogin({
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="h-10 w-full rounded-[6px] border border-[#c8c5bc] bg-white px-4 text-[16px] leading-[24px] text-[#1f2933] focus:border-[#0f766e] focus:outline-none"
+                className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-[#F8FAFD] px-4 text-[15px] leading-[24px] text-[#0B2149] transition-colors focus:border-[#15429C] focus:bg-white focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1f2933]">
+              <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
                 รหัสผ่าน
               </label>
               <div className="relative">
@@ -101,13 +102,13 @@ export function AdminLogin({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="กรอกรหัสผ่าน"
-                  className="h-10 w-full rounded-[6px] border border-[#c8c5bc] bg-white pr-10 pl-4 text-[16px] leading-[24px] text-[#1f2933] placeholder:text-[#667085] focus:border-[#0f766e] focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-[#F8FAFD] pr-10 pl-4 text-[15px] leading-[24px] text-[#0B2149] placeholder:text-[#6B7FA3] transition-colors focus:border-[#15429C] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-                  className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-[4px] p-2 text-[#667085] hover:text-[#1f2933]"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-lg p-2 text-[#5B7096] hover:text-[#0B2149]"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -117,7 +118,7 @@ export function AdminLogin({
             <button
               type="submit"
               disabled={submitting}
-              className="h-10 w-full cursor-pointer rounded-[6px] bg-[#0f766e] px-4 text-[16px] leading-[24px] font-medium text-white transition-colors duration-150 hover:bg-[#115e59] disabled:opacity-60"
+              className="h-10 w-full cursor-pointer rounded-xl bg-[#15429C] px-4 text-[15px] leading-[24px] font-medium text-white transition-colors duration-150 hover:bg-[#0F337A] disabled:opacity-60"
             >
               {submitting ? 'กำลังตรวจสอบ...' : 'เข้าสู่ระบบ'}
             </button>
@@ -125,11 +126,11 @@ export function AdminLogin({
             {isDefaultPassword &&
               (window.location.hostname === 'localhost' ||
                 window.location.hostname === '127.0.0.1') && (
-                <div className="rounded-[6px] border border-[#dcdad3] bg-[#f6f5f1] p-4 text-[14px] leading-[20px] text-[#1f2933]">
+                <div className="rounded-xl border border-[#DCE4F2] bg-[#F4F7FB] p-4 text-[14px] leading-[20px] text-[#0B2149]">
                   <p className="font-semibold">บัญชีเริ่มต้นสำหรับเครื่องนี้</p>
-                  <p className="mt-1 text-[#667085]">
-                    ชื่อผู้ใช้: <code className="font-semibold text-[#1f2933]">admin</code> •
-                    รหัสผ่าน: <code className="font-semibold text-[#1f2933]">wko2520</code>
+                  <p className="mt-1 text-[#47608E]">
+                    ชื่อผู้ใช้: <code className="font-semibold text-[#0B2149]">admin</code> •
+                    รหัสผ่าน: <code className="font-semibold text-[#0B2149]">wko2520</code>
                   </p>
                 </div>
               )}

@@ -1,276 +1,371 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Search, X } from 'lucide-react';
-import type { Category, PublicPortalData, WorkItem } from '../types';
-import { analyzeDriveUrl, formatThaiDate, matchesSearchQuery } from '../lib/driveUtils';
-import { SchoolCrest } from '../lib/icons';
+import {
+  ArrowUpRight,
+  Lock,
+  Megaphone,
+  Search,
+  SearchX,
+  Star,
+  X,
+} from 'lucide-react';
 import { api } from '../lib/api';
+import { formatThaiDate, matchesSearchQuery } from '../lib/driveUtils';
+import { SchoolCrest, WorkIcon } from '../lib/icons';
+import type { Category, PublicPortalData, WorkItem } from '../types';
 
 interface PortalViewProps {
   data: PublicPortalData;
   onOpenAdmin: () => void;
 }
 
-export function PortalView({ data, onOpenAdmin }: PortalViewProps) {
-  const { settings, categories, items, updatedAt } = data;
-  const [filter, setFilter] = useState<string>('all');
-  const [query, setQuery] = useState('');
-  const searchRef = useRef<HTMLInputElement>(null);
+export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => {
+  const { settings, categories, items } = data;
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = document.activeElement?.tagName;
-      if (e.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA') {
-        e.preventDefault();
-        searchRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === '/' &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA'
+      ) {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (event.key === 'Escape' && document.activeElement === searchInputRef.current) {
+        if (searchQuery) {
+          setSearchQuery('');
+        } else {
+          searchInputRef.current?.blur();
+        }
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
 
-  const categoryMap = useMemo(
-    () => new Map<string, Category>(categories.map((c) => [c.id, c])),
-    [categories],
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [searchQuery]);
+
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, Category>();
+    for (const cat of categories) {
+      map.set(cat.id, cat);
+    }
+    return map;
+  }, [categories]);
+
+  const activeItems = useMemo(
+    () => items.filter((item) => item.isPublished !== false),
+    [items]
   );
 
-  const featuredCount = useMemo(() => items.filter((i) => i.featured).length, [items]);
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of activeItems) {
+      counts.set(item.categoryId, (counts.get(item.categoryId) ?? 0) + 1);
+    }
+    return counts;
+  }, [activeItems]);
 
-  const filtered = useMemo(() => {
-    const hasQuery = query.trim().length > 0;
-    return items.filter((item) => {
-      if (!hasQuery) {
-        if (filter === 'featured' && !item.featured) return false;
-        if (filter !== 'all' && filter !== 'featured' && item.categoryId !== filter) return false;
+  const isSearching = searchQuery.trim().length > 0;
+
+  const filteredItems = useMemo(() => {
+    return activeItems.filter((item) => {
+      const catName = categoryMap.get(item.categoryId)?.name ?? '';
+      if (isSearching) {
+        return matchesSearchQuery(
+          [
+            item.title,
+            item.description,
+            item.code,
+            item.responsible,
+            item.badge,
+            catName,
+            item.driveUrl,
+          ],
+          searchQuery
+        );
       }
-      if (!hasQuery) return true;
-      const cat = categoryMap.get(item.categoryId)?.name || '';
-      return matchesSearchQuery(
-        [item.title, item.description, item.code, item.responsible, item.badge, cat],
-        query,
-      );
+      if (selectedCategory !== 'all' && item.categoryId !== selectedCategory) {
+        return false;
+      }
+      return true;
     });
-  }, [items, filter, query, categoryMap]);
+  }, [activeItems, categoryMap, isSearching, searchQuery, selectedCategory]);
 
-  const groups = useMemo(() => {
-    if (filter !== 'all' || query.trim()) return null;
-    return categories
-      .map((cat) => ({ cat, list: filtered.filter((i) => i.categoryId === cat.id) }))
-      .filter((g) => g.list.length > 0);
-  }, [filter, query, categories, filtered]);
+  const handleOpenItem = (item: WorkItem) => {
+    void api.trackClick(item.id);
+  };
 
-  const pills: { id: string; label: string }[] = [
-    { id: 'all', label: 'ทั้งหมด' },
-    ...(featuredCount > 0 ? [{ id: 'featured', label: 'งานใช้บ่อย' }] : []),
-    ...categories.map((c) => ({ id: c.id, label: c.name })),
-  ];
-
-  const singleTitle =
-    query.trim()
-      ? `ผลการค้นหา “${query.trim()}”`
-      : filter === 'featured'
-        ? 'งานใช้บ่อย'
-        : categoryMap.get(filter)?.name || '';
+  const resetFilters = () => {
+    setSearchQuery('');
+    setSelectedCategory('all');
+  };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f6f5f1] text-[#1f2933]">
-      {/* Left-aligned clean institutional header */}
-      <header className="border-b border-[#dcdad3] bg-white">
-        <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-4 px-4 py-6 sm:flex-row sm:items-center sm:px-6">
-          <div className="flex items-center gap-4">
-            <SchoolCrest
-              logoUrl={settings.logoUrl}
-              shortName={settings.schoolShortName}
-              size={56}
-            />
-            <div>
-              <h1 className="text-[24px] leading-[32px] font-semibold text-[#1f2933]">
-                {settings.departmentName} {settings.schoolName}
-              </h1>
-              <p className="mt-1 text-[14px] leading-[20px] text-[#667085]">
-                {settings.affiliation}
-                {settings.academicYear ? ` • ${settings.academicYear}` : ''}
-              </p>
+    <div className="flex min-h-screen flex-col bg-[#F4F7FB] text-[#0B2149]">
+      {/* Royal Blue & Gold Header */}
+      <header className="relative overflow-hidden border-b-[3px] border-[#EAB308] bg-gradient-to-br from-[#081D47] via-[#0B2559] to-[#133B8A] text-white">
+        <div className="mx-auto max-w-6xl px-4 pt-6 pb-12 sm:px-6 sm:pt-8 sm:pb-14">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-4 sm:gap-5">
+              <div className="hidden sm:block">
+                <SchoolCrest
+                  logoUrl={settings.logoUrl}
+                  shortName={settings.schoolShortName}
+                  size={96}
+                  inverted
+                />
+              </div>
+              <div className="sm:hidden">
+                <SchoolCrest
+                  logoUrl={settings.logoUrl}
+                  shortName={settings.schoolShortName}
+                  size={80}
+                  inverted
+                />
+              </div>
+
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#F5C43D]/40 bg-[#081D47]/55 px-3 py-1 text-xs font-medium text-[#FDE68A]">
+                  <span>{settings.departmentName || 'กลุ่มบริหารงานวิชาการ'}</span>
+                  {settings.academicYear && (
+                    <>
+                      <span className="text-[#F5C43D]/60">•</span>
+                      <span>ปีการศึกษา {settings.academicYear}</span>
+                    </>
+                  )}
+                </div>
+                <h1 className="font-display mt-2 text-2xl leading-tight font-bold tracking-tight text-white sm:text-3xl">
+                  {settings.schoolName}
+                </h1>
+                <p className="mt-1 text-sm text-blue-100/90 sm:text-base">
+                  {settings.heroTitle}
+                  {settings.heroSubtitle ? ` — ${settings.heroSubtitle}` : ''}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end self-start sm:self-center">
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:border-[#F5C43D]/70 hover:bg-white/20"
+              >
+                <Lock className="h-4 w-4 text-[#F5C43D]" />
+                <span>หน้าแอดมิน</span>
+              </button>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onOpenAdmin}
-            className="shrink-0 cursor-pointer rounded-[6px] border border-[#c8c5bc] bg-white px-4 py-2 text-[14px] leading-[20px] font-medium text-[#1f2933] transition-colors duration-150 hover:bg-[#f6f5f1]"
-          >
-            จัดการลิงก์
-          </button>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto w-full max-w-5xl flex-1 space-y-6 px-4 py-6 sm:px-6">
-        {/* Announcement notice */}
-        {settings.announcementEnabled && settings.announcementText && (
-          <div className="rounded-[6px] border border-[#dcdad3] border-l-4 border-l-[#0f766e] bg-white p-4">
-            <p className="text-[14px] leading-[20px] text-[#1f2933]">
-              <strong className="font-semibold text-[#0f766e]">
-                {settings.announcementLabel || 'ประกาศ'}:
-              </strong>{' '}
-              {settings.announcementText}
-            </p>
-          </div>
-        )}
-
-        {/* Search & Category Filter Box */}
-        <section className="space-y-4 rounded-[6px] border border-[#dcdad3] bg-white p-4">
-          <div className="relative max-w-md">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#667085]" />
+      {/* Floating Search & Category Pill Dock */}
+      <section className="relative z-10 mx-auto -mt-6 w-full max-w-6xl px-4 sm:px-6">
+        <div className="rounded-2xl border border-[#DCE4F2] bg-white p-3.5 shadow-[0_12px_32px_-12px_rgba(11,37,89,0.16)] sm:p-4">
+          <div className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-3.5 h-5 w-5 text-[#47608E]" />
             <input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="ค้นหาชื่องาน หรือผู้รับผิดชอบ"
-              className="h-10 w-full rounded-[6px] border border-[#c8c5bc] bg-white pr-8 pl-10 text-[16px] leading-[24px] text-[#1f2933] placeholder:text-[#667085] focus:border-[#0f766e] focus:outline-none"
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ค้นหางานวิชาการ เช่น ปพ.5, หลักสูตร, ตารางสอน, วิจัย... (กด /)"
+              aria-label="ค้นหารายการงานวิชาการ"
+              className="h-11 w-full rounded-xl border border-[#D4DFEF] bg-[#F8FAFD] pr-10 pl-11 text-sm text-[#0B2149] placeholder-[#6B7FA3] transition-colors focus:border-[#15429C] focus:bg-white focus:outline-none sm:text-[15px]"
             />
-            {query && (
+            {searchQuery && (
               <button
                 type="button"
-                onClick={() => setQuery('')}
+                onClick={() => setSearchQuery('')}
                 aria-label="ล้างคำค้นหา"
-                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-[4px] p-1 text-[#667085] hover:bg-[#f6f5f1] hover:text-[#1f2933]"
+                className="absolute right-2.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#5B7096] transition-colors hover:bg-[#E7EEF9] hover:text-[#0B2149]"
               >
                 <X className="h-4 w-4" />
               </button>
             )}
           </div>
 
-          <nav aria-label="หมวดหมู่งาน" className="flex flex-wrap gap-2">
-            {pills.map((p) => {
-              const active = filter === p.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setFilter(p.id)}
-                  className={`cursor-pointer rounded-[6px] border px-4 py-2 text-[14px] leading-[20px] font-medium transition-colors duration-150 ${
-                    active
-                      ? 'border-[#0f766e] bg-[#0f766e] text-white'
-                      : 'border-[#c8c5bc] bg-white text-[#1f2933] hover:bg-[#f6f5f1]'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </nav>
-        </section>
-
-        {/* Document Directory Tables */}
-        {filtered.length === 0 ? (
-          <div className="rounded-[6px] border border-[#dcdad3] bg-white p-6">
-            <p className="text-[16px] leading-[24px] font-medium text-[#1f2933]">
-              ไม่พบรายการที่ค้นหา
-            </p>
-            <p className="mt-1 text-[14px] leading-[20px] text-[#667085]">
-              ลองค้นหาด้วยคำอื่น หรือล้างตัวกรองเพื่อดูรายการทั้งหมด
-            </p>
+          <div className="no-scrollbar mt-3 flex items-center gap-2 overflow-x-auto pb-0.5">
             <button
               type="button"
               onClick={() => {
-                setQuery('');
-                setFilter('all');
+                setSelectedCategory('all');
+                if (isSearching) setSearchQuery('');
               }}
-              className="mt-4 cursor-pointer rounded-[6px] bg-[#0f766e] px-4 py-2 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#115e59]"
+              className={`shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
+                !isSearching && selectedCategory === 'all'
+                  ? 'bg-[#15429C] text-white shadow-sm'
+                  : 'bg-[#F1F5FB] text-[#3B527E] hover:bg-[#E3ECF9] hover:text-[#0B2149]'
+              }`}
             >
-              ล้างตัวกรอง
+              ทั้งหมด ({activeItems.length})
             </button>
+
+            {categories.map((cat) => {
+              const count = categoryCounts.get(cat.id) ?? 0;
+              const active = !isSearching && selectedCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory(cat.id);
+                    if (isSearching) setSearchQuery('');
+                  }}
+                  className={`shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
+                    active
+                      ? 'bg-[#15429C] text-white shadow-sm'
+                      : 'bg-[#F1F5FB] text-[#3B527E] hover:bg-[#E3ECF9] hover:text-[#0B2149]'
+                  }`}
+                >
+                  {cat.name} ({count})
+                </button>
+              );
+            })}
           </div>
-        ) : groups ? (
-          <div className="space-y-6">
-            {groups.map(({ cat, list }) => (
-              <DocumentTableSection key={cat.id} title={cat.name} list={list} />
-            ))}
+        </div>
+      </section>
+
+      {/* Main Content */}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        {/* Announcement Strip */}
+        {settings.announcementEnabled && settings.announcementText?.trim() && (
+          <div className="mb-6 flex items-start gap-3 rounded-xl border border-[#F5C43D]/80 bg-[#FFFBEB] px-4 py-3 text-sm text-[#78350F] shadow-xs">
+            <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
+            <p className="leading-relaxed">
+              {settings.announcementLabel ? (
+                <span className="mr-2 font-semibold text-[#92400E]">
+                  [{settings.announcementLabel}]
+                </span>
+              ) : null}
+              {settings.announcementText}
+            </p>
+          </div>
+        )}
+
+        {/* Search / Active Filter Summary */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-semibold text-[#0B2149] sm:text-xl">
+              {isSearching
+                ? `ผลการค้นหา "${searchQuery.trim()}"`
+                : selectedCategory === 'all'
+                  ? 'เมนูงานบริหารวิชาการทั้งหมด'
+                  : categoryMap.get(selectedCategory)?.name ?? 'รายการงาน'}
+            </h2>
+            <p className="text-xs text-[#5B7096] sm:text-sm">
+              {isSearching
+                ? `พบ ${filteredItems.length} รายการจากทุกหมวดหมู่ — คลิกที่ปุ่มเมนูเพื่อเปิดไฟล์ Google Drive`
+                : `ทั้งหมด ${filteredItems.length} เมนู — คลิกเพื่อเปิดไฟล์หรือโฟลเดอร์ Google Drive`}
+            </p>
+          </div>
+
+          {(isSearching || selectedCategory !== 'all') && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="cursor-pointer rounded-lg border border-[#D4DFEF] bg-white px-3 py-1.5 text-xs font-medium text-[#15429C] transition-colors hover:bg-[#EEF3FC]"
+            >
+              แสดงทุกเมนู
+            </button>
+          )}
+        </div>
+
+        {/* Unified 4-Column Square App-Menu Grid */}
+        {filteredItems.length > 0 ? (
+          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+            {filteredItems.map((item) => {
+              const catName = categoryMap.get(item.categoryId)?.name ?? 'งานวิชาการ';
+              return (
+                <a
+                  key={item.id}
+                  href={item.driveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => handleOpenItem(item)}
+                  title={
+                    item.description
+                      ? `${item.title} — ${item.description}`
+                      : item.title
+                  }
+                  className="app-btn group relative flex min-h-[168px] flex-col items-center justify-between rounded-2xl border border-[#DCE4F2] bg-white p-3.5 text-center shadow-[0_4px_14px_-4px_rgba(11,37,89,0.08)] hover:border-[#15429C]/45 sm:aspect-square sm:p-5"
+                >
+                  {/* Top Row: Category Pill + Featured / Arrow */}
+                  <div className="flex w-full items-center justify-between gap-1.5">
+                    <span className="max-w-[78%] truncate rounded-full bg-[#F1F5FB] px-2.5 py-0.5 text-[11px] font-medium text-[#47608E]">
+                      {catName}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {item.featured && (
+                        <span
+                          title="เมนูแนะนำ"
+                          className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[#F5C43D]/70 bg-[#FEF3C7] text-[#B45309]"
+                        >
+                          <Star className="h-3 w-3 fill-current" />
+                        </span>
+                      )}
+                      <ArrowUpRight className="h-4 w-4 text-[#8CA0C2] transition-colors group-hover:text-[#15429C]" />
+                    </div>
+                  </div>
+
+                  {/* Centerpiece: Prominent Square-Rounded Icon */}
+                  <div className="app-btn-icon my-2 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF3FC] text-[#15429C] ring-1 ring-[#15429C]/15 group-hover:bg-[#15429C] group-hover:text-white group-hover:ring-[#15429C] sm:h-16 sm:w-16">
+                    <WorkIcon name={item.icon} className="h-7 w-7 sm:h-8 sm:w-8" />
+                  </div>
+
+                  {/* Bottom: Menu Title & Short Caption */}
+                  <div className="w-full">
+                    <h3 className="font-display line-clamp-2 text-sm leading-snug font-semibold text-[#0B2149] group-hover:text-[#15429C] sm:text-[15px]">
+                      {item.title}
+                    </h3>
+                    {item.description ? (
+                      <p className="mt-1 line-clamp-1 text-[11px] text-[#5B7096] sm:text-xs">
+                        {item.description}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-[#7A8FB3] sm:text-xs">
+                        อัปเดต {formatThaiDate(item.updatedAt)}
+                      </p>
+                    )}
+                  </div>
+                </a>
+              );
+            })}
           </div>
         ) : (
-          <DocumentTableSection title={singleTitle} list={filtered} />
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-[#DCE4F2] bg-white px-6 py-14 text-center shadow-xs">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF3FC] text-[#15429C]">
+              <SearchX className="h-7 w-7" />
+            </div>
+            <h3 className="font-display mt-4 text-base font-semibold text-[#0B2149]">
+              ไม่พบรายการที่ค้นหา
+            </h3>
+            <p className="mt-1 max-w-md text-sm text-[#5B7096]">
+              ลองค้นหาด้วยคำสั้น ๆ เช่น ปพ.5, หลักสูตร, ตารางสอน หรือกดปุ่มด้านล่างเพื่อแสดงเมนูทั้งหมด
+            </p>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="mt-5 cursor-pointer rounded-xl bg-[#15429C] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#0F337A]"
+            >
+              แสดงเมนูทั้งหมด
+            </button>
+          </div>
         )}
       </main>
 
-      {/* Clean Footer */}
-      <footer className="border-t border-[#dcdad3] bg-white">
-        <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-2 px-4 py-4 text-[14px] leading-[20px] text-[#667085] sm:flex-row sm:items-center sm:px-6">
-          <p>
-            {settings.schoolName} • {settings.address}
-          </p>
-          <p className="shrink-0">อัปเดตล่าสุด {formatThaiDate(updatedAt)}</p>
+      {/* Navy & Gold Footer */}
+      <footer className="mt-auto border-t-[3px] border-[#EAB308] bg-[#081D47] text-blue-100/90">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:text-sm">
+          <div className="font-medium text-white">
+            {settings.schoolName} · {settings.departmentName || 'กลุ่มบริหารงานวิชาการ'}
+          </div>
+          <div className="text-blue-200/80">
+            {settings.affiliation || 'คลิกเมนูเพื่อเปิดเอกสารและแบบฟอร์ม Google Drive โดยตรง'}
+          </div>
         </div>
       </footer>
     </div>
   );
-}
-
-function DocumentTableSection({ title, list }: { title: string; list: WorkItem[] }) {
-  return (
-    <section>
-      <div className="mb-2 flex items-baseline justify-between gap-4">
-        <h2 className="text-[16px] leading-[24px] font-semibold text-[#1f2933]">{title}</h2>
-        <span className="shrink-0 text-[14px] leading-[20px] text-[#667085]">
-          {list.length} รายการ
-        </span>
-      </div>
-
-      <div className="overflow-x-auto rounded-[6px] border border-[#dcdad3] bg-white">
-        <table className="w-full min-w-[640px] border-collapse text-left">
-          <thead>
-            <tr className="border-b border-[#dcdad3] bg-[#fafaf8] text-[14px] leading-[20px] font-medium text-[#667085]">
-              <th className="px-4 py-2">ชื่องาน / เอกสาร</th>
-              <th className="w-48 px-4 py-2">ผู้รับผิดชอบ</th>
-              <th className="w-36 px-4 py-2">รูปแบบ</th>
-              <th className="w-40 px-4 py-2 text-right">ลิงก์</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#e8e6df]">
-            {list.map((item) => {
-              const drive = analyzeDriveUrl(item.driveUrl);
-              return (
-                <tr key={item.id} className="hover:bg-[#fafaf8]">
-                  <td className="px-4 py-4 align-top">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[16px] leading-[24px] font-medium text-[#1f2933]">
-                        {item.title}
-                      </span>
-                      {item.badge && (
-                        <span className="rounded-[4px] border border-[#0f766e] bg-[#f0fdfa] px-2 py-0.5 text-[14px] leading-[20px] text-[#0f766e]">
-                          {item.badge}
-                        </span>
-                      )}
-                    </div>
-                    {item.description && (
-                      <p className="mt-1 text-[14px] leading-[20px] text-[#667085]">
-                        {item.description}
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-4 py-4 align-top text-[14px] leading-[20px] text-[#667085]">
-                    {item.responsible || '-'}
-                  </td>
-                  <td className="px-4 py-4 align-top text-[14px] leading-[20px] text-[#667085]">
-                    {drive.shortLabel}
-                  </td>
-                  <td className="px-4 py-4 align-top text-right">
-                    <a
-                      href={item.driveUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => api.trackClick(item.id)}
-                      className="inline-flex items-center gap-2 whitespace-nowrap rounded-[6px] bg-[#0f766e] px-4 py-2 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#115e59]"
-                    >
-                      <span>{drive.kind === 'folder' ? 'เปิดโฟลเดอร์' : 'เปิดไฟล์'}</span>
-                      <ExternalLink className="h-4 w-4" />
-                    </a>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
+};

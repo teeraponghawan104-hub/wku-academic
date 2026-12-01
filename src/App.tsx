@@ -120,9 +120,9 @@ export function App() {
 
   if (loading && !publicData) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#f6f5f1] px-6 text-center">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#0f766e]/20 border-t-[#0f766e]" />
-        <p className="text-[14px] leading-[20px] text-[#667085]">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F4F7FB] px-6 text-center">
+        <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#15429C]/20 border-t-[#15429C]" />
+        <p className="text-[14px] leading-[20px] text-[#5B7096]">
           กำลังโหลดข้อมูล...
         </p>
       </div>
@@ -131,16 +131,16 @@ export function App() {
 
   if (loadError || !publicData) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f6f5f1] px-6">
-        <div className="max-w-md rounded-[6px] border border-[#dcdad3] bg-white p-6">
-          <p className="text-[16px] leading-[24px] font-semibold text-[#1f2933]">
+      <div className="flex min-h-screen items-center justify-center bg-[#F4F7FB] px-6">
+        <div className="max-w-md rounded-2xl border border-[#DCE4F2] bg-white p-6 shadow-sm">
+          <p className="font-display text-[16px] leading-[24px] font-semibold text-[#0B2149]">
             ไม่สามารถเชื่อมต่อข้อมูลได้
           </p>
-          <p className="mt-2 text-[14px] leading-[20px] text-[#667085]">{loadError}</p>
+          <p className="mt-2 text-[14px] leading-[20px] text-[#5B7096]">{loadError}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-4 h-10 cursor-pointer rounded-[6px] bg-[#0f766e] px-4 text-[14px] leading-[20px] font-medium text-white hover:bg-[#115e59]"
+            className="mt-4 h-10 cursor-pointer rounded-xl bg-[#15429C] px-4 text-[14px] leading-[20px] font-medium text-white hover:bg-[#0F337A]"
           >
             ลองโหลดใหม่
           </button>
@@ -175,10 +175,10 @@ export function App() {
       {toast && (
         <div className="fixed right-4 bottom-4 z-50">
           <div
-            className={`flex items-center gap-2 rounded-[6px] border px-4 py-2 text-[14px] leading-[20px] font-medium ${
+            className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-[14px] leading-[20px] font-medium shadow-md ${
               toast.tone === 'error'
-                ? 'border-[#b42318] bg-[#b42318] text-white'
-                : 'border-[#0f766e] bg-[#0f766e] text-white'
+                ? 'border-[#B91C1C] bg-[#B91C1C] text-white'
+                : 'border-[#0B2559] bg-[#0B2559] text-white'
             }`}
           >
             {toast.tone === 'error' ? (
