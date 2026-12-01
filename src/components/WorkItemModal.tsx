@@ -1,16 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  CheckCircle2,
-  ExternalLink,
-  Link2,
-  Save,
-  Star,
-  X,
-} from 'lucide-react';
+import { ExternalLink, X } from 'lucide-react';
 import type { Category, WorkItem } from '../types';
 import { analyzeDriveUrl } from '../lib/driveUtils';
-import { ACADEMIC_ICONS } from '../lib/icons';
+import { ACADEMIC_ICONS, WorkIcon } from '../lib/icons';
 
 interface WorkItemModalProps {
   open: boolean;
@@ -117,276 +109,242 @@ export function WorkItemModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B2559]/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-work-title"
     >
-      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-[#DCE4F0] bg-white shadow-xl">
-        {/* Clean White Header */}
-        <div className="flex items-center justify-between border-b border-[#E5EAF2] px-5 py-3.5">
-          <h2 id="modal-work-title" className="font-heading text-[1.08rem] font-bold text-[#0B2559]">
-            {item ? 'แก้ไขรายการงาน' : 'เพิ่มรายการงาน'}
+      <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-[6px] border border-[#dcdad3] bg-white">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[#dcdad3] px-6 py-4">
+          <h2 id="modal-work-title" className="text-[24px] leading-[32px] font-semibold text-[#1f2933]">
+            {item ? 'แก้ไขรายการลิงก์' : 'เพิ่มรายการลิงก์'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="cursor-pointer rounded-lg p-1.5 text-[#64748B] transition-colors duration-150 hover:bg-[#F1F5FB] hover:text-[#0F2147]"
+            className="cursor-pointer rounded-[6px] p-2 text-[#667085] transition-colors duration-150 hover:bg-[#f6f5f1] hover:text-[#1f2933]"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          {error && (
-            <div className="flex items-start gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-[13px] text-[#B91C1C]">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+          <div className="flex-1 space-y-4 overflow-y-auto p-6">
+            {error && (
+              <div className="rounded-[6px] border border-[#f5c2c0] bg-[#fef3f2] px-4 py-2 text-[14px] leading-[20px] text-[#b42318]">
+                {error}
+              </div>
+            )}
 
-          {/* Highlighted Google Drive URL Field */}
-          <div className="rounded-xl border border-[#D4E4FC] bg-[#F3F7FE] p-3.5">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label className="flex items-center gap-1.5 text-[13px] font-semibold text-[#0F2147]">
-                <Link2 className="h-4 w-4 text-[#143E96]" />
-                ลิงก์ Google Drive *
-              </label>
-              {linkInfo.valid && (
-                <a
-                  href={driveUrl.trim()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#143E96] hover:underline"
-                >
-                  ทดสอบเปิดลิงก์
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              )}
-            </div>
-
-            <input
-              type="url"
-              required
-              value={driveUrl}
-              onChange={(e) => setDriveUrl(e.target.value)}
-              placeholder="วางลิงก์จาก Google Drive เช่น https://drive.google.com/drive/folders/..."
-              className="h-10 w-full rounded-lg border border-[#CBD9F2] bg-white px-3 text-[14px] text-[#0F2147] placeholder:text-[#8A9BB5] focus:border-[#143E96] focus:outline-none"
-            />
-
-            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
-              {driveUrl.trim() ? (
-                linkInfo.valid ? (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[#15803D]">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    ตรวจพบ: {linkInfo.label}
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[#B91C1C]">
-                    <AlertCircle className="h-3.5 w-3.5" />
-                    กรุณาวางลิงก์ที่ขึ้นต้นด้วย https://
-                  </span>
-                )
-              ) : (
-                <span className="text-[#4B6694]">
-                  ตั้งสิทธิ์แชร์ใน Google Drive เป็น “ทุกคนที่มีลิงก์ดูได้” เพื่อให้ครูเปิดใช้งานได้ทันที
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Title & Code */}
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
-            <div className="sm:col-span-9">
-              <label className="mb-1.5 block text-[13px] font-medium text-[#1E293B]">
-                ชื่องาน *
-              </label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="เช่น ส่งแผนการจัดการเรียนรู้, แบบบันทึก ปพ.5"
-                className="h-10 w-full rounded-lg border border-[#CFD8E6] bg-white px-3 text-[14px] text-[#0F2147] focus:border-[#143E96] focus:outline-none"
-              />
-            </div>
-            <div className="sm:col-span-3">
-              <label className="mb-1.5 block text-[13px] font-medium text-[#1E293B]">
-                รหัสงาน
-              </label>
-              <input
-                type="text"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="AC-01"
-                className="h-10 w-full rounded-lg border border-[#CFD8E6] bg-white px-3 text-[14px] font-semibold text-[#0F2147] focus:border-[#143E96] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Category & Responsible */}
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-[#1E293B]">
-                หมวดหมู่
-              </label>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[#CFD8E6] bg-white px-3 text-[14px] text-[#0F2147] focus:border-[#143E96] focus:outline-none"
-              >
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-[#1E293B]">
-                ผู้รับผิดชอบ
-              </label>
-              <input
-                type="text"
-                value={responsible}
-                onChange={(e) => setResponsible(e.target.value)}
-                placeholder="เช่น งานวัดและประเมินผล"
-                className="h-10 w-full rounded-lg border border-[#CFD8E6] bg-white px-3 text-[14px] text-[#0F2147] focus:border-[#143E96] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {/* Description */}
-          <div>
-            <label className="mb-1.5 block text-[13px] font-medium text-[#1E293B]">
-              คำอธิบายเพิ่มเติม
-            </label>
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="รายละเอียดเอกสารในโฟลเดอร์ (ถ้ามี)..."
-              className="w-full rounded-lg border border-[#CFD8E6] bg-white p-3 text-[14px] leading-relaxed text-[#0F2147] focus:border-[#143E96] focus:outline-none"
-            />
-          </div>
-
-          {/* Badge + Toggles */}
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-[#1E293B]">
-                ป้ายกำกับ (ถ้ามี)
-              </label>
-              <input
-                type="text"
-                value={badge}
-                onChange={(e) => setBadge(e.target.value)}
-                placeholder="เช่น ส่งด่วน, 2569"
-                className="h-10 w-full rounded-lg border border-[#CFD8E6] bg-white px-3 text-[14px] text-[#0F2147] focus:border-[#143E96] focus:outline-none"
-              />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {BADGE_PRESETS.map((preset) => (
-                  <button
-                    key={preset || 'none'}
-                    type="button"
-                    onClick={() => setBadge(preset)}
-                    className={`cursor-pointer rounded-md px-2 py-0.5 text-[11.5px] font-medium transition-colors duration-150 ${
-                      badge === preset
-                        ? 'bg-[#0B2559] text-white'
-                        : 'bg-[#F1F5FB] text-[#475569] hover:bg-[#E2ECF9]'
-                    }`}
+            {/* Google Drive URL */}
+            <div className="rounded-[6px] border border-[#dcdad3] bg-[#fafaf8] p-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <label className="text-[14px] leading-[20px] font-medium text-[#1f2933]">
+                  ลิงก์ Google Drive *
+                </label>
+                {linkInfo.valid && (
+                  <a
+                    href={driveUrl.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[14px] leading-[20px] font-medium text-[#0f766e] hover:underline"
                   >
-                    {preset || 'ไม่ใส่'}
-                  </button>
-                ))}
+                    <span>ทดสอบเปิดลิงก์</span>
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                )}
+              </div>
+
+              <input
+                type="url"
+                required
+                value={driveUrl}
+                onChange={(e) => setDriveUrl(e.target.value)}
+                placeholder="https://drive.google.com/drive/folders/..."
+                className="h-10 w-full rounded-[6px] border border-[#c8c5bc] bg-white px-4 text-[16px] leading-[24px] text-[#1f2933] placeholder:text-[#667085] focus:border-[#0f766e] focus:outline-none"
+              />
+
+              <p className="mt-2 text-[14px] leading-[20px] text-[#667085]">
+                {driveUrl.trim()
+                  ? linkInfo.valid
+                    ? `ประเภทลิงก์: ${linkInfo.label}`
+                    : 'กรุณาวางลิงก์ที่ขึ้นต้นด้วย https://'
+                  : 'ตั้งสิทธิ์แชร์ใน Google Drive เป็น “ทุกคนที่มีลิงก์ดูได้” เพื่อให้ครูเปิดใช้งานได้ทันที'}
+              </p>
+            </div>
+
+            {/* Title & Code */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+              <div className="sm:col-span-9">
+                <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1f2933]">
+                  ชื่องาน *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="เช่น ส่งแผนการจัดการเรียนรู้, แบบบันทึก ปพ.5"
+                  className="h-10 w-full rounded-[6px] border border-[#c8c5bc] bg-white px-4 text-[16px] leading-[24px] text-[#1f2933] placeholder:text-[#667085] focus:border-[#0f766e] focus:outline-none"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1f2933]">
+                  รหัสงาน
+                </label>
+                <input
+                  type="text"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="AC-01"
+                  className="h-10 w-full rounded-[6px] border border-[#c8c5bc] bg-white px-4 text-[16px] leading-[24px] text-[#1f2933] focus:border-[#0f766e] focus:outline-none"
+                />
               </div>
             </div>
 
-            <div className="space-y-2.5 rounded-xl border border-[#DCE4F0] bg-[#F8FAFC] p-3">
-              <label className="flex cursor-pointer items-start gap-2.5">
+            {/* Category & Responsible */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1f2933]">
+                  หมวดหมู่
+                </label>
+                <select
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                  className="h-10 w-full rounded-[6px] border border-[#c8c5bc] bg-white px-4 text-[16px] leading-[24px] text-[#1f2933] focus:border-[#0f766e] focus:outline-none"
+                >
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1f2933]">
+                  ผู้รับผิดชอบ
+                </label>
                 <input
-                  type="checkbox"
-                  checked={featured}
-                  onChange={(e) => setFeatured(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-[#143E96]"
+                  type="text"
+                  value={responsible}
+                  onChange={(e) => setResponsible(e.target.value)}
+                  placeholder="เช่น งานวัดและประเมินผล"
+                  className="h-10 w-full rounded-[6px] border border-[#c8c5bc] bg-white px-4 text-[16px] leading-[24px] text-[#1f2933] placeholder:text-[#667085] focus:border-[#0f766e] focus:outline-none"
                 />
-                <div>
-                  <span className="flex items-center gap-1 text-[13px] font-semibold text-[#0F2147]">
-                    <Star className="h-3.5 w-3.5 text-[#143E96]" />
-                    ปักหมุดงานใช้บ่อย
-                  </span>
-                  <span className="block text-[11.5px] text-[#64748B]">
-                    แสดงในหมวดงานใช้บ่อย
-                  </span>
-                </div>
-              </label>
+              </div>
+            </div>
 
-              <label className="flex cursor-pointer items-start gap-2.5 border-t border-[#E6EDF8] pt-2.5">
-                <input
-                  type="checkbox"
-                  checked={isPublished}
-                  onChange={(e) => setIsPublished(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-[#143E96]"
-                />
-                <div>
-                  <span className="block text-[13px] font-semibold text-[#0F2147]">
-                    แสดงบนหน้าเว็บ
-                  </span>
-                  <span className="block text-[11.5px] text-[#64748B]">
-                    ปิดไว้เพื่อซ่อนชั่วคราวโดยไม่ลบ
-                  </span>
-                </div>
+            {/* Description */}
+            <div>
+              <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1f2933]">
+                คำอธิบายเพิ่มเติม
               </label>
+              <textarea
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="รายละเอียดเอกสารในโฟลเดอร์ (ถ้ามี)"
+                className="w-full rounded-[6px] border border-[#c8c5bc] bg-white p-4 text-[16px] leading-[24px] text-[#1f2933] placeholder:text-[#667085] focus:border-[#0f766e] focus:outline-none"
+              />
+            </div>
+
+            {/* Badge + Icon Select + Toggles */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1f2933]">
+                  ป้ายกำกับ (ถ้ามี)
+                </label>
+                <input
+                  type="text"
+                  value={badge}
+                  onChange={(e) => setBadge(e.target.value)}
+                  placeholder="เช่น ส่งด่วน, 2569"
+                  className="h-10 w-full rounded-[6px] border border-[#c8c5bc] bg-white px-4 text-[16px] leading-[24px] text-[#1f2933] placeholder:text-[#667085] focus:border-[#0f766e] focus:outline-none"
+                />
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {BADGE_PRESETS.map((preset) => (
+                    <button
+                      key={preset || 'none'}
+                      type="button"
+                      onClick={() => setBadge(preset)}
+                      className={`cursor-pointer rounded-[6px] border px-2 py-1 text-[14px] leading-[20px] transition-colors duration-150 ${
+                        badge === preset
+                          ? 'border-[#0f766e] bg-[#0f766e] text-white'
+                          : 'border-[#c8c5bc] bg-white text-[#1f2933] hover:bg-[#f6f5f1]'
+                      }`}
+                    >
+                      {preset || 'ไม่ใส่'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1f2933]">
+                    สัญลักษณ์หมวดงาน
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border border-[#dcdad3] bg-[#fafaf8] text-[#1f2933]">
+                      <WorkIcon name={icon} className="h-4 w-4" />
+                    </div>
+                    <select
+                      value={icon}
+                      onChange={(e) => setIcon(e.target.value)}
+                      className="h-10 flex-1 rounded-[6px] border border-[#c8c5bc] bg-white px-4 text-[16px] leading-[24px] text-[#1f2933] focus:border-[#0f766e] focus:outline-none"
+                    >
+                      {ACADEMIC_ICONS.map(({ key, label }) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-2 rounded-[6px] border border-[#dcdad3] bg-[#fafaf8] p-4">
+                  <label className="flex cursor-pointer items-center gap-2 text-[14px] leading-[20px] text-[#1f2933]">
+                    <input
+                      type="checkbox"
+                      checked={featured}
+                      onChange={(e) => setFeatured(e.target.checked)}
+                      className="h-4 w-4 accent-[#0f766e]"
+                    />
+                    <span>แสดงในหมวดงานใช้บ่อย</span>
+                  </label>
+
+                  <label className="flex cursor-pointer items-center gap-2 text-[14px] leading-[20px] text-[#1f2933]">
+                    <input
+                      type="checkbox"
+                      checked={isPublished}
+                      onChange={(e) => setIsPublished(e.target.checked)}
+                      className="h-4 w-4 accent-[#0f766e]"
+                    />
+                    <span>แสดงบนหน้าเว็บ</span>
+                  </label>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Compact Icon Picker */}
-          <div>
-            <label className="mb-1.5 block text-[13px] font-medium text-[#1E293B]">
-              ไอคอนปุ่มงาน
-            </label>
-            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
-              {ACADEMIC_ICONS.map(({ key, label, Icon }) => {
-                const active = icon === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setIcon(key)}
-                    className={`flex cursor-pointer flex-col items-center gap-1 rounded-lg border px-1 py-1.5 text-center transition-colors duration-150 ${
-                      active
-                        ? 'border-[#0B2559] bg-[#0B2559] text-white'
-                        : 'border-[#E2E8F2] bg-white text-[#475569] hover:border-[#143E96] hover:bg-[#F3F6FB]'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" strokeWidth={1.7} />
-                    <span className="w-full truncate text-[10.5px]">{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          </div>
-
-          {/* Sticky Modal Footer Actions */}
-          <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-[#E5EAF2] bg-[#FAFBFD] px-5 py-3">
+          {/* Footer */}
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#dcdad3] bg-[#fafaf8] px-6 py-4">
             <button
               type="button"
               onClick={onClose}
-              className="h-9 cursor-pointer rounded-lg border border-[#CFD8E6] bg-white px-4 text-[13.5px] font-medium text-[#475569] transition-colors duration-150 hover:bg-[#F4F7FC]"
+              className="h-10 cursor-pointer rounded-[6px] border border-[#c8c5bc] bg-white px-4 text-[14px] leading-[20px] font-medium text-[#1f2933] transition-colors duration-150 hover:bg-[#f6f5f1]"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[#0B2559] px-4 text-[13.5px] font-semibold text-white transition-colors duration-150 hover:bg-[#143E96] disabled:opacity-60"
+              className="h-10 cursor-pointer rounded-[6px] bg-[#0f766e] px-4 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#115e59] disabled:opacity-60"
             >
-              <Save className="h-4 w-4" />
-              <span>{saving ? 'กำลังบันทึก...' : 'บันทึก'}</span>
+              {saving ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'}
             </button>
           </div>
         </form>

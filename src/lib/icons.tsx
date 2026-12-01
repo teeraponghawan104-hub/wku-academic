@@ -89,7 +89,7 @@ export function SchoolCrest({
     return (
       <div
         style={{ height: size, minWidth: Math.round(size * 0.88) }}
-        className="flex shrink-0 items-center justify-center rounded-[6px] bg-white/95 px-2 py-1.5 shadow-sm ring-1 ring-white/30"
+        className="flex shrink-0 items-center justify-center rounded-[6px] border border-[#dcdad3] bg-white p-2"
       >
         <img
           src={src}
@@ -108,7 +108,7 @@ export function SchoolCrest({
       <img
         src={src}
         alt={`ตราสัญลักษณ์ ${shortName}`}
-        className="h-full w-auto object-contain drop-shadow-[0_2px_6px_rgba(10,30,68,0.12)]"
+        className="h-full w-auto object-contain"
       />
     </div>
   );
