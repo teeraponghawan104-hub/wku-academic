@@ -2,21 +2,21 @@
 
 @layer base {
   :root {
-    --font-display: 'Prompt', 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-sans: 'IBM Plex Sans Thai', 'Prompt', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, Helvetica, sans-serif;
+    --font-sans: 'Noto Sans Thai', -apple-system, BlinkMacSystemFont, Helvetica, sans-serif;
   }
 
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
-    background-color: #f4f7fb;
-    color: #0b2149;
+    background-color: #ffffff;
+    color: #1b1b1b;
   }
 
   body {
     min-height: 100vh;
-    background-color: #f4f7fb;
-    color: #0b2149;
+    background-color: #ffffff;
+    color: #1b1b1b;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -36,16 +36,16 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #edf2f9;
+  background: #f1f5f9;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #b8c7e0;
+  background: #cbd5e1;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #7c96c2;
+  background: #94a3b8;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -57,28 +57,29 @@
   scrollbar-width: none;
 }
 
-.app-btn {
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.2s ease,
-    background-color 0.2s ease;
+@keyframes wkoMarquee {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
 }
 
-.app-btn:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 24px -8px rgba(11, 37, 89, 0.16), 0 4px 10px -4px rgba(11, 37, 89, 0.08);
+.wko-marquee {
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform;
+  animation: wkoMarquee 24s linear infinite;
 }
 
-.app-btn:active {
-  transform: translateY(-1px);
+.wko-marquee:hover {
+  animation-play-state: paused;
 }
 
-.app-btn-icon {
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 0.2s ease,
-    color 0.2s ease;
-}
-
-.app-btn:hover .app-btn-icon {
-  transform: scale(1.06);
+@media (prefers-reduced-motion: reduce) {
+  .wko-marquee {
+    animation: none;
+    white-space: normal;
+  }
 }

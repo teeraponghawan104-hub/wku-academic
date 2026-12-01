@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import type { Category, WorkItem } from '../types';
 import { analyzeDriveUrl } from '../lib/driveUtils';
@@ -114,9 +114,9 @@ export function WorkItemModal({
       aria-modal="true"
       aria-labelledby="modal-work-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#DCE4F2] bg-white shadow-[0_24px_48px_-12px_rgba(8,29,71,0.3)]">
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#dce3ec] bg-white shadow-[0_24px_48px_-12px_rgba(8,29,71,0.3)]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b-[3px] border-[#EAB308] bg-gradient-to-r from-[#081D47] via-[#0B2559] to-[#133B8A] px-6 py-4 text-white">
+        <div className="flex items-center justify-between border-b-[3px] border-[#0058e0] bg-[#0099ff] px-6 py-4 text-white">
           <h2 id="modal-work-title" className="font-display text-[20px] leading-[28px] font-bold text-white">
             {item ? 'แก้ไขปุ่มเมนูงานวิชาการ' : 'เพิ่มปุ่มเมนูงานวิชาการ'}
           </h2>
@@ -124,7 +124,7 @@ export function WorkItemModal({
             type="button"
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="cursor-pointer rounded-lg p-2 text-blue-100 transition-colors duration-150 hover:bg-white/15 hover:text-white"
+            className="cursor-pointer rounded-lg p-2 text-white transition-colors duration-150 hover:bg-white/15 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -140,9 +140,9 @@ export function WorkItemModal({
             )}
 
             {/* Google Drive URL */}
-            <div className="rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] p-4">
+            <div className="rounded-xl border border-[#dce3ec] bg-[#F8FAFD] p-4">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <label className="text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                <label className="text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                   ลิงก์ Google Drive *
                 </label>
                 {linkInfo.valid && (
@@ -150,7 +150,7 @@ export function WorkItemModal({
                     href={driveUrl.trim()}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[13px] leading-[20px] font-medium text-[#15429C] hover:underline"
+                    className="inline-flex items-center gap-1 text-[13px] leading-[20px] font-medium text-[#0058e0] hover:underline"
                   >
                     <span>ทดสอบเปิดลิงก์</span>
                     <ExternalLink className="h-3.5 w-3.5" />
@@ -164,10 +164,10 @@ export function WorkItemModal({
                 value={driveUrl}
                 onChange={(e) => setDriveUrl(e.target.value)}
                 placeholder="https://drive.google.com/drive/folders/..."
-                className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[15px] leading-[24px] text-[#0B2149] placeholder:text-[#6B7FA3] focus:border-[#15429C] focus:outline-none"
+                className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[15px] leading-[24px] text-[#1b1b1b] placeholder:text-[#6B7FA3] focus:border-[#0058e0] focus:outline-none"
               />
 
-              <p className="mt-2 text-[13px] leading-[18px] text-[#5B7096]">
+              <p className="mt-2 text-[13px] leading-[18px] text-[#64748b]">
                 {driveUrl.trim()
                   ? linkInfo.valid
                     ? `ประเภทลิงก์: ${linkInfo.label}`
@@ -179,7 +179,7 @@ export function WorkItemModal({
             {/* Title & Code */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
               <div className="sm:col-span-9">
-                <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                   ชื่อปุ่มเมนู / ชื่องาน *
                 </label>
                 <input
@@ -188,11 +188,11 @@ export function WorkItemModal({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="เช่น ส่งแผนการจัดการเรียนรู้, แบบบันทึก ปพ.5"
-                  className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[15px] leading-[24px] text-[#0B2149] placeholder:text-[#6B7FA3] focus:border-[#15429C] focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[15px] leading-[24px] text-[#1b1b1b] placeholder:text-[#6B7FA3] focus:border-[#0058e0] focus:outline-none"
                 />
               </div>
               <div className="sm:col-span-3">
-                <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                   รหัสงาน
                 </label>
                 <input
@@ -200,7 +200,7 @@ export function WorkItemModal({
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                   placeholder="AC-01"
-                  className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[15px] leading-[24px] text-[#0B2149] focus:border-[#15429C] focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[15px] leading-[24px] text-[#1b1b1b] focus:border-[#0058e0] focus:outline-none"
                 />
               </div>
             </div>
@@ -208,13 +208,13 @@ export function WorkItemModal({
             {/* Category & Responsible */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                   หมวดหมู่
                 </label>
                 <select
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[15px] leading-[24px] text-[#0B2149] focus:border-[#15429C] focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[15px] leading-[24px] text-[#1b1b1b] focus:border-[#0058e0] focus:outline-none"
                 >
                   {categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
@@ -224,7 +224,7 @@ export function WorkItemModal({
                 </select>
               </div>
               <div>
-                <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                   ผู้รับผิดชอบ
                 </label>
                 <input
@@ -232,14 +232,14 @@ export function WorkItemModal({
                   value={responsible}
                   onChange={(e) => setResponsible(e.target.value)}
                   placeholder="เช่น งานวัดและประเมินผล"
-                  className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[15px] leading-[24px] text-[#0B2149] placeholder:text-[#6B7FA3] focus:border-[#15429C] focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[15px] leading-[24px] text-[#1b1b1b] placeholder:text-[#6B7FA3] focus:border-[#0058e0] focus:outline-none"
                 />
               </div>
             </div>
 
             {/* Description */}
             <div>
-              <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+              <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                 คำอธิบายสั้นใต้ปุ่ม
               </label>
               <textarea
@@ -247,19 +247,19 @@ export function WorkItemModal({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="รายละเอียดเอกสารในโฟลเดอร์ (ถ้ามี)"
-                className="w-full rounded-xl border border-[#D4DFEF] bg-white p-3.5 text-[15px] leading-[24px] text-[#0B2149] placeholder:text-[#6B7FA3] focus:border-[#15429C] focus:outline-none"
+                className="w-full rounded-xl border border-[#cbd5e1] bg-white p-3.5 text-[15px] leading-[24px] text-[#1b1b1b] placeholder:text-[#6B7FA3] focus:border-[#0058e0] focus:outline-none"
               />
             </div>
 
             {/* Visual Icon Grid Picker */}
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <label className="text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                <label className="text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                   ไอคอนประจำปุ่มเมนู
                 </label>
-                <span className="text-xs text-[#5B7096]">
+                <span className="text-xs text-[#64748b]">
                   เลือกแล้ว:{' '}
-                  <strong className="text-[#15429C]">
+                  <strong className="text-[#0058e0]">
                     {ACADEMIC_ICONS.find((i) => i.key === icon)?.label || icon}
                   </strong>
                 </span>
@@ -275,8 +275,8 @@ export function WorkItemModal({
                       title={label}
                       className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-center transition-colors ${
                         selected
-                          ? 'border-[#15429C] bg-[#15429C] text-white shadow-xs'
-                          : 'border-[#DCE4F2] bg-[#F8FAFD] text-[#3B527E] hover:border-[#15429C]/40 hover:bg-[#EEF3FC] hover:text-[#15429C]'
+                          ? 'border-[#0058e0] bg-[#0058e0] text-white shadow-xs'
+                          : 'border-[#dce3ec] bg-[#F8FAFD] text-[#3B527E] hover:border-[#0058e0]/40 hover:bg-[#e6f2ff] hover:text-[#0058e0]'
                       }`}
                     >
                       <WorkIcon name={key} className="h-5 w-5" />
@@ -292,7 +292,7 @@ export function WorkItemModal({
             {/* Badge + Toggles */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                <label className="mb-1.5 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                   ป้ายกำกับ (ถ้ามี)
                 </label>
                 <input
@@ -300,7 +300,7 @@ export function WorkItemModal({
                   value={badge}
                   onChange={(e) => setBadge(e.target.value)}
                   placeholder="เช่น ส่งด่วน, 2569"
-                  className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[15px] leading-[24px] text-[#0B2149] placeholder:text-[#6B7FA3] focus:border-[#15429C] focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[15px] leading-[24px] text-[#1b1b1b] placeholder:text-[#6B7FA3] focus:border-[#0058e0] focus:outline-none"
                 />
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {BADGE_PRESETS.map((preset) => (
@@ -310,8 +310,8 @@ export function WorkItemModal({
                       onClick={() => setBadge(preset)}
                       className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[13px] leading-[18px] transition-colors duration-150 ${
                         badge === preset
-                          ? 'border-[#15429C] bg-[#15429C] text-white'
-                          : 'border-[#D4DFEF] bg-white text-[#3B527E] hover:bg-[#F1F5FB]'
+                          ? 'border-[#0058e0] bg-[#0058e0] text-white'
+                          : 'border-[#cbd5e1] bg-white text-[#3B527E] hover:bg-[#F1F5FB]'
                       }`}
                     >
                       {preset || 'ไม่ใส่'}
@@ -320,23 +320,23 @@ export function WorkItemModal({
                 </div>
               </div>
 
-              <div className="flex flex-col justify-center space-y-2.5 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] p-4">
-                <label className="flex cursor-pointer items-center gap-2.5 text-[14px] leading-[20px] text-[#0B2149]">
+              <div className="flex flex-col justify-center space-y-2.5 rounded-xl border border-[#dce3ec] bg-[#F8FAFD] p-4">
+                <label className="flex cursor-pointer items-center gap-2.5 text-[14px] leading-[20px] text-[#1b1b1b]">
                   <input
                     type="checkbox"
                     checked={featured}
                     onChange={(e) => setFeatured(e.target.checked)}
-                    className="h-4 w-4 accent-[#15429C]"
+                    className="h-4 w-4 accent-[#0058e0]"
                   />
                   <span>ติดดาวเมนูสำคัญ / ใช้บ่อย</span>
                 </label>
 
-                <label className="flex cursor-pointer items-center gap-2.5 text-[14px] leading-[20px] text-[#0B2149]">
+                <label className="flex cursor-pointer items-center gap-2.5 text-[14px] leading-[20px] text-[#1b1b1b]">
                   <input
                     type="checkbox"
                     checked={isPublished}
                     onChange={(e) => setIsPublished(e.target.checked)}
-                    className="h-4 w-4 accent-[#15429C]"
+                    className="h-4 w-4 accent-[#0058e0]"
                   />
                   <span>แสดงบนหน้าเว็บ</span>
                 </label>
@@ -345,18 +345,18 @@ export function WorkItemModal({
           </div>
 
           {/* Footer */}
-          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#DCE4F2] bg-[#F8FAFD] px-6 py-4">
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[#dce3ec] bg-[#F8FAFD] px-6 py-4">
             <button
               type="button"
               onClick={onClose}
-              className="h-10 cursor-pointer rounded-xl border border-[#D4DFEF] bg-white px-4 text-[14px] leading-[20px] font-medium text-[#0B2149] transition-colors duration-150 hover:bg-[#EEF3FC]"
+              className="h-10 cursor-pointer rounded-xl border border-[#cbd5e1] bg-white px-4 text-[14px] leading-[20px] font-medium text-[#1b1b1b] transition-colors duration-150 hover:bg-[#e6f2ff]"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="h-10 cursor-pointer rounded-xl bg-[#15429C] px-5 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#0F337A] disabled:opacity-60"
+              className="h-10 cursor-pointer rounded-xl bg-[#0058e0] px-5 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#0044b3] disabled:opacity-60"
             >
               {saving ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'}
             </button>

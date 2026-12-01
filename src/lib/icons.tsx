@@ -86,19 +86,13 @@ export function SchoolCrest({
   const src = raw.startsWith('/') && !raw.startsWith('//') ? `${base}${raw}` : raw;
 
   if (inverted) {
-    const imgHeight = Math.round(size * 0.78);
     return (
-      <div
-        style={{ width: size, height: size }}
-        className="flex shrink-0 items-center justify-center rounded-full bg-white p-2 shadow-[0_8px_20px_rgba(8,29,71,0.32)] ring-2 ring-[#F5C43D]"
-      >
-        <img
-          src={src}
-          alt={`ตราสัญลักษณ์ ${shortName}`}
-          style={{ height: imgHeight }}
-          className="w-auto object-contain"
-        />
-      </div>
+      <img
+        src={src}
+        alt={`ตราสัญลักษณ์ ${shortName}`}
+        style={{ height: size }}
+        className="w-auto shrink-0 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.18)]"
+      />
     );
   }
 

@@ -244,9 +244,9 @@ export function AdminPanel({
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] text-[#0B2149]">
+    <div className="min-h-screen bg-[#f8fafc] text-[#1b1b1b]">
       {/* Admin Header */}
-      <header className="border-b-[3px] border-[#EAB308] bg-gradient-to-r from-[#081D47] via-[#0B2559] to-[#133B8A] text-white">
+      <header className="border-b-[3px] border-[#0058e0] bg-[#0099ff] text-white">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 py-4 sm:flex-row sm:items-center sm:px-6">
           <div className="flex items-center gap-4">
             <SchoolCrest
@@ -259,7 +259,7 @@ export function AdminPanel({
               <h1 className="font-display text-[20px] leading-[28px] font-bold text-white sm:text-[22px]">
                 จัดการเมนูงานวิชาการ
               </h1>
-              <p className="text-[13px] leading-[18px] text-blue-100/90">
+              <p className="text-[13px] leading-[18px] text-white/95">
                 {data.settings.schoolName}
               </p>
             </div>
@@ -284,7 +284,7 @@ export function AdminPanel({
         </div>
 
         {/* Tab Bar */}
-        <div className="border-t border-white/15 bg-white text-[#0B2149]">
+        <div className="border-t border-white/15 bg-white text-[#1b1b1b]">
           <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 sm:px-6">
             {[
               { id: 'items' as const, label: 'รายการลิงก์' },
@@ -302,8 +302,8 @@ export function AdminPanel({
                   }}
                   className={`shrink-0 cursor-pointer border-b-2 px-4 py-2.5 text-[14px] leading-[20px] font-medium transition-colors duration-150 ${
                     active
-                      ? 'border-[#15429C] text-[#15429C]'
-                      : 'border-transparent text-[#5B7096] hover:text-[#0B2149]'
+                      ? 'border-[#0058e0] text-[#0058e0]'
+                      : 'border-transparent text-[#64748b] hover:text-[#1b1b1b]'
                   }`}
                 >
                   {label}
@@ -316,7 +316,7 @@ export function AdminPanel({
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
         {data.authInfo.isDefaultPassword && (
-          <div className="flex flex-col items-start justify-between gap-2 rounded-xl border border-[#DCE4F2] border-l-4 border-l-[#15429C] bg-white p-4 text-[14px] leading-[20px] text-[#0B2149] sm:flex-row sm:items-center">
+          <div className="flex flex-col items-start justify-between gap-2 rounded-xl border border-[#dce3ec] border-l-4 border-l-[#0058e0] bg-white p-4 text-[14px] leading-[20px] text-[#1b1b1b] sm:flex-row sm:items-center">
             <span>
               ยังใช้รหัสผ่านเริ่มต้นอยู่ แนะนำให้เปลี่ยนรหัสผ่านใหม่ในแท็บ “ข้อมูลโรงเรียนและรหัสผ่าน”
             </span>
@@ -326,7 +326,7 @@ export function AdminPanel({
                 setActiveTab('settings');
                 setSettingsDraft(data.settings);
               }}
-              className="shrink-0 cursor-pointer font-medium text-[#15429C] underline hover:text-[#0F337A]"
+              className="shrink-0 cursor-pointer font-medium text-[#0058e0] underline hover:text-[#0044b3]"
             >
               เปลี่ยนรหัสผ่าน
             </button>
@@ -338,20 +338,20 @@ export function AdminPanel({
           <div className="space-y-4">
             {/* 4 Compact Stat Cards */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl border border-[#DCE4F2] bg-white p-4 shadow-2xs">
-                <p className="text-xs font-medium text-[#5B7096]">เมนูทั้งหมด</p>
-                <p className="font-display mt-1 text-2xl font-bold text-[#0B2149]">
+              <div className="rounded-xl border border-[#dce3ec] bg-white p-4 shadow-2xs">
+                <p className="text-xs font-medium text-[#64748b]">เมนูทั้งหมด</p>
+                <p className="font-display mt-1 text-2xl font-bold text-[#1b1b1b]">
                   {stats.total}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DCE4F2] bg-white p-4 shadow-2xs">
-                <p className="text-xs font-medium text-[#5B7096]">แสดงบนหน้าเว็บ</p>
-                <p className="font-display mt-1 text-2xl font-bold text-[#15429C]">
+              <div className="rounded-xl border border-[#dce3ec] bg-white p-4 shadow-2xs">
+                <p className="text-xs font-medium text-[#64748b]">แสดงบนหน้าเว็บ</p>
+                <p className="font-display mt-1 text-2xl font-bold text-[#0058e0]">
                   {stats.published}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#DCE4F2] bg-white p-4 shadow-2xs">
-                <p className="text-xs font-medium text-[#5B7096]">ซ่อนอยู่</p>
+              <div className="rounded-xl border border-[#dce3ec] bg-white p-4 shadow-2xs">
+                <p className="text-xs font-medium text-[#64748b]">ซ่อนอยู่</p>
                 <p className="font-display mt-1 text-2xl font-bold text-[#47608E]">
                   {stats.hidden}
                 </p>
@@ -366,7 +366,7 @@ export function AdminPanel({
 
             {/* Primary Add Action */}
             <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-              <p className="text-[14px] leading-[20px] text-[#5B7096]">
+              <p className="text-[14px] leading-[20px] text-[#64748b]">
                 จัดการปุ่มเมนูที่จะแสดงบนหน้าหลักของโรงเรียน
               </p>
 
@@ -376,7 +376,7 @@ export function AdminPanel({
                   setEditingItem(null);
                   setModalOpen(true);
                 }}
-                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-[#15429C] px-4 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#0F337A]"
+                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-[#0058e0] px-4 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#0044b3]"
               >
                 <Plus className="h-4 w-4" />
                 <span>เพิ่มรายการ</span>
@@ -384,11 +384,11 @@ export function AdminPanel({
             </div>
 
             {stats.sampleCount > 0 && (
-              <div className="flex flex-col items-start justify-between gap-2 rounded-xl border border-[#DCE4F2] border-l-4 border-l-[#15429C] bg-white p-4 text-[14px] leading-[20px] text-[#0B2149] sm:flex-row sm:items-center">
+              <div className="flex flex-col items-start justify-between gap-2 rounded-xl border border-[#dce3ec] border-l-4 border-l-[#0058e0] bg-white p-4 text-[14px] leading-[20px] text-[#1b1b1b] sm:flex-row sm:items-center">
                 <span>
                   ยังมี {stats.sampleCount} รายการที่ใช้ลิงก์ตัวอย่าง — กด “แก้ไข” เพื่อวางลิงก์จริงของโรงเรียน
                 </span>
-                <span className="shrink-0 text-[#5B7096]">
+                <span className="shrink-0 text-[#64748b]">
                   อัปเดต {formatThaiDate(data.updatedAt)}
                 </span>
               </div>
@@ -397,19 +397,19 @@ export function AdminPanel({
             {/* Search & Category Filter */}
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative max-w-sm flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#5B7096]" />
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#64748b]" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="ค้นหาชื่องาน หรือรหัส"
-                  className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white pr-4 pl-10 text-[16px] leading-[24px] text-[#0B2149] placeholder:text-[#5B7096] focus:border-[#15429C] focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white pr-4 pl-10 text-[16px] leading-[24px] text-[#1b1b1b] placeholder:text-[#64748b] focus:border-[#0058e0] focus:outline-none"
                 />
               </div>
               <select
                 value={filterCat}
                 onChange={(e) => setFilterCat(e.target.value)}
-                className="h-10 rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] text-[#0B2149] focus:border-[#15429C] focus:outline-none"
+                className="h-10 rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] text-[#1b1b1b] focus:border-[#0058e0] focus:outline-none"
               >
                 <option value="all">ทุกหมวดหมู่ ({data.items.length})</option>
                 {data.categories.map((cat) => (
@@ -421,10 +421,10 @@ export function AdminPanel({
             </div>
 
             {/* Wide Scrollable Table inside its own frame */}
-            <div className="overflow-x-auto rounded-xl border border-[#DCE4F2] bg-white">
+            <div className="overflow-x-auto rounded-xl border border-[#dce3ec] bg-white">
               <table className="w-full min-w-[760px] border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-[#DCE4F2] bg-[#F8FAFD] text-[14px] leading-[20px] font-medium text-[#5B7096]">
+                  <tr className="border-b border-[#dce3ec] bg-[#F8FAFD] text-[14px] leading-[20px] font-medium text-[#64748b]">
                     <th className="w-16 px-4 py-2 text-center">ลำดับ</th>
                     <th className="px-4 py-2">ชื่องาน</th>
                     <th className="w-44 px-4 py-2">หมวดหมู่</th>
@@ -453,7 +453,7 @@ export function AdminPanel({
                               disabled={!canReorder || indexInAll === 0}
                               onClick={() => handleMoveItem(indexInAll, -1)}
                               title="เลื่อนขึ้น"
-                              className="cursor-pointer rounded-[4px] p-1 text-[#5B7096] hover:bg-[#F4F7FB] hover:text-[#0B2149] disabled:cursor-not-allowed disabled:opacity-30"
+                              className="cursor-pointer rounded-[4px] p-1 text-[#64748b] hover:bg-[#f8fafc] hover:text-[#1b1b1b] disabled:cursor-not-allowed disabled:opacity-30"
                             >
                               <ArrowUp className="h-4 w-4" />
                             </button>
@@ -462,7 +462,7 @@ export function AdminPanel({
                               disabled={!canReorder || indexInAll === data.items.length - 1}
                               onClick={() => handleMoveItem(indexInAll, 1)}
                               title="เลื่อนลง"
-                              className="cursor-pointer rounded-[4px] p-1 text-[#5B7096] hover:bg-[#F4F7FB] hover:text-[#0B2149] disabled:cursor-not-allowed disabled:opacity-30"
+                              className="cursor-pointer rounded-[4px] p-1 text-[#64748b] hover:bg-[#f8fafc] hover:text-[#1b1b1b] disabled:cursor-not-allowed disabled:opacity-30"
                             >
                               <ArrowDown className="h-4 w-4" />
                             </button>
@@ -471,28 +471,28 @@ export function AdminPanel({
 
                         <td className="px-4 py-4 align-top">
                           <div className="flex items-start gap-3">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF3FC] text-[#15429C]">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#e6f2ff] text-[#0058e0]">
                               <WorkIcon name={item.icon} className="h-4 w-4" />
                             </div>
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[15px] leading-[22px] font-medium text-[#0B2149]">
+                                <span className="text-[15px] leading-[22px] font-medium text-[#1b1b1b]">
                                   {item.title}
                                 </span>
                                 {item.badge && (
-                                  <span className="rounded-lg border border-[#15429C]/30 bg-[#EEF3FC] px-2 py-0.5 text-[12px] leading-[18px] font-medium text-[#15429C]">
+                                  <span className="rounded-lg border border-[#0058e0]/30 bg-[#e6f2ff] px-2 py-0.5 text-[12px] leading-[18px] font-medium text-[#0058e0]">
                                     {item.badge}
                                   </span>
                                 )}
                               </div>
-                              <p className="mt-0.5 text-[13px] leading-[18px] text-[#5B7096]">
+                              <p className="mt-0.5 text-[13px] leading-[18px] text-[#64748b]">
                                 {item.responsible || '-'}
                               </p>
                             </div>
                           </div>
                         </td>
 
-                        <td className="px-4 py-4 align-top text-[14px] leading-[20px] text-[#5B7096]">
+                        <td className="px-4 py-4 align-top text-[14px] leading-[20px] text-[#64748b]">
                           {cat ? cat.name : '-'}
                         </td>
 
@@ -501,19 +501,19 @@ export function AdminPanel({
                             href={item.driveUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[#15429C] hover:underline"
+                            className="inline-flex items-center gap-1 text-[#0058e0] hover:underline"
                           >
                             <span>{drive.shortLabel}</span>
                             <ExternalLink className="h-4 w-4 shrink-0" />
                           </a>
                           {item.isSample && (
-                            <span className="mt-1 block text-[14px] leading-[20px] text-[#5B7096]">
+                            <span className="mt-1 block text-[14px] leading-[20px] text-[#64748b]">
                               (ลิงก์ตัวอย่าง)
                             </span>
                           )}
                         </td>
 
-                        <td className="px-4 py-4 text-center align-top text-[14px] leading-[20px] text-[#5B7096]">
+                        <td className="px-4 py-4 text-center align-top text-[14px] leading-[20px] text-[#64748b]">
                           {item.clicks || 0}
                         </td>
 
@@ -521,16 +521,16 @@ export function AdminPanel({
                           <button
                             type="button"
                             onClick={() => handleTogglePublished(item)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#D4DFEF] bg-white px-2 py-1 text-[14px] leading-[20px] text-[#0B2149] transition-colors duration-150 hover:bg-[#F4F7FB]"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-2 py-1 text-[14px] leading-[20px] text-[#1b1b1b] transition-colors duration-150 hover:bg-[#f8fafc]"
                           >
                             {item.isPublished ? (
                               <>
-                                <Eye className="h-4 w-4 text-[#15429C]" />
+                                <Eye className="h-4 w-4 text-[#0058e0]" />
                                 <span>แสดง</span>
                               </>
                             ) : (
                               <>
-                                <EyeOff className="h-4 w-4 text-[#5B7096]" />
+                                <EyeOff className="h-4 w-4 text-[#64748b]" />
                                 <span>ซ่อน</span>
                               </>
                             )}
@@ -546,7 +546,7 @@ export function AdminPanel({
                                 setModalOpen(true);
                               }}
                               aria-label={`แก้ไข ${item.title}`}
-                              className="cursor-pointer rounded-xl border border-[#D4DFEF] bg-white px-2 py-1 text-[14px] leading-[20px] font-medium text-[#0B2149] transition-colors duration-150 hover:bg-[#F4F7FB]"
+                              className="cursor-pointer rounded-xl border border-[#cbd5e1] bg-white px-2 py-1 text-[14px] leading-[20px] font-medium text-[#1b1b1b] transition-colors duration-150 hover:bg-[#f8fafc]"
                             >
                               แก้ไข
                             </button>
@@ -554,7 +554,7 @@ export function AdminPanel({
                               type="button"
                               onClick={() => handleDeleteItem(item)}
                               aria-label={`ลบ ${item.title}`}
-                              className="cursor-pointer rounded-xl border border-[#D4DFEF] bg-white px-2 py-1 text-[14px] leading-[20px] font-medium text-[#b42318] transition-colors duration-150 hover:bg-[#fef3f2]"
+                              className="cursor-pointer rounded-xl border border-[#cbd5e1] bg-white px-2 py-1 text-[14px] leading-[20px] font-medium text-[#b42318] transition-colors duration-150 hover:bg-[#fef3f2]"
                             >
                               ลบ
                             </button>
@@ -568,7 +568,7 @@ export function AdminPanel({
                     <tr>
                       <td
                         colSpan={7}
-                        className="px-4 py-8 text-center text-[14px] leading-[20px] text-[#5B7096]"
+                        className="px-4 py-8 text-center text-[14px] leading-[20px] text-[#64748b]"
                       >
                         ไม่พบรายการงานที่ค้นหา
                       </td>
@@ -586,14 +586,14 @@ export function AdminPanel({
             <div className="lg:col-span-4">
               <form
                 onSubmit={handleAddCategory}
-                className="space-y-4 rounded-xl border border-[#DCE4F2] bg-white p-6"
+                className="space-y-4 rounded-xl border border-[#dce3ec] bg-white p-6"
               >
-                <h2 className="text-[16px] leading-[24px] font-semibold text-[#0B2149]">
+                <h2 className="text-[16px] leading-[24px] font-semibold text-[#1b1b1b]">
                   เพิ่มหมวดหมู่งาน
                 </h2>
 
                 <div>
-                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                     ลำดับหมวด (เช่น 06)
                   </label>
                   <input
@@ -601,12 +601,12 @@ export function AdminPanel({
                     value={newCatCode}
                     onChange={(e) => setNewCatCode(e.target.value)}
                     placeholder={String(data.categories.length + 1).padStart(2, '0')}
-                    className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] text-[#0B2149] focus:border-[#15429C] focus:outline-none"
+                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] text-[#1b1b1b] focus:border-[#0058e0] focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                     ชื่อหมวดหมู่ *
                   </label>
                   <input
@@ -615,12 +615,12 @@ export function AdminPanel({
                     value={newCatName}
                     onChange={(e) => setNewCatName(e.target.value)}
                     placeholder="เช่น งานกิจกรรมพัฒนาผู้เรียน"
-                    className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] text-[#0B2149] focus:border-[#15429C] focus:outline-none"
+                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] text-[#1b1b1b] focus:border-[#0058e0] focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                     คำอธิบายสั้น
                   </label>
                   <textarea
@@ -628,13 +628,13 @@ export function AdminPanel({
                     value={newCatDesc}
                     onChange={(e) => setNewCatDesc(e.target.value)}
                     placeholder="ขอบเขตงานในหมวดนี้"
-                    className="w-full rounded-xl border border-[#D4DFEF] bg-white p-4 text-[16px] leading-[24px] text-[#0B2149] focus:border-[#15429C] focus:outline-none"
+                    className="w-full rounded-xl border border-[#cbd5e1] bg-white p-4 text-[16px] leading-[24px] text-[#1b1b1b] focus:border-[#0058e0] focus:outline-none"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="h-10 w-full cursor-pointer rounded-xl bg-[#15429C] px-4 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#0F337A]"
+                  className="h-10 w-full cursor-pointer rounded-xl bg-[#0058e0] px-4 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#0044b3]"
                 >
                   เพิ่มหมวดหมู่
                 </button>
@@ -649,7 +649,7 @@ export function AdminPanel({
                 return (
                   <div
                     key={cat.id}
-                    className="rounded-xl border border-[#DCE4F2] bg-white p-4"
+                    className="rounded-xl border border-[#dce3ec] bg-white p-4"
                   >
                     {isEditing ? (
                       <div className="space-y-4">
@@ -660,7 +660,7 @@ export function AdminPanel({
                             onChange={(e) =>
                               setEditCatDraft((prev) => ({ ...prev, code: e.target.value }))
                             }
-                            className="h-10 rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none sm:col-span-2"
+                            className="h-10 rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none sm:col-span-2"
                           />
                           <input
                             type="text"
@@ -668,7 +668,7 @@ export function AdminPanel({
                             onChange={(e) =>
                               setEditCatDraft((prev) => ({ ...prev, name: e.target.value }))
                             }
-                            className="h-10 rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none sm:col-span-10"
+                            className="h-10 rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none sm:col-span-10"
                           />
                         </div>
                         <input
@@ -678,20 +678,20 @@ export function AdminPanel({
                             setEditCatDraft((prev) => ({ ...prev, description: e.target.value }))
                           }
                           placeholder="คำอธิบายหมวดหมู่"
-                          className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none"
+                          className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none"
                         />
                         <div className="flex justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => setEditingCatId(null)}
-                            className="h-10 cursor-pointer rounded-xl border border-[#D4DFEF] bg-white px-4 text-[14px] leading-[20px] font-medium text-[#0B2149] hover:bg-[#F4F7FB]"
+                            className="h-10 cursor-pointer rounded-xl border border-[#cbd5e1] bg-white px-4 text-[14px] leading-[20px] font-medium text-[#1b1b1b] hover:bg-[#f8fafc]"
                           >
                             ยกเลิก
                           </button>
                           <button
                             type="button"
                             onClick={() => handleSaveCategory(cat.id)}
-                            className="h-10 cursor-pointer rounded-xl bg-[#15429C] px-4 text-[14px] leading-[20px] font-medium text-white hover:bg-[#0F337A]"
+                            className="h-10 cursor-pointer rounded-xl bg-[#0058e0] px-4 text-[14px] leading-[20px] font-medium text-white hover:bg-[#0044b3]"
                           >
                             บันทึก
                           </button>
@@ -700,15 +700,15 @@ export function AdminPanel({
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-4">
                         <div>
-                          <p className="text-[16px] leading-[24px] font-medium text-[#0B2149]">
+                          <p className="text-[16px] leading-[24px] font-medium text-[#1b1b1b]">
                             {cat.code} {cat.name}
                           </p>
                           {cat.description && (
-                            <p className="mt-1 text-[14px] leading-[20px] text-[#5B7096]">
+                            <p className="mt-1 text-[14px] leading-[20px] text-[#64748b]">
                               {cat.description}
                             </p>
                           )}
-                          <p className="mt-1 text-[14px] leading-[20px] text-[#5B7096]">
+                          <p className="mt-1 text-[14px] leading-[20px] text-[#64748b]">
                             {count} รายการ
                           </p>
                         </div>
@@ -717,7 +717,7 @@ export function AdminPanel({
                           <button
                             type="button"
                             onClick={() => startEditCategory(cat)}
-                            className="cursor-pointer rounded-xl border border-[#D4DFEF] bg-white px-4 py-2 text-[14px] leading-[20px] font-medium text-[#0B2149] transition-colors duration-150 hover:bg-[#F4F7FB]"
+                            className="cursor-pointer rounded-xl border border-[#cbd5e1] bg-white px-4 py-2 text-[14px] leading-[20px] font-medium text-[#1b1b1b] transition-colors duration-150 hover:bg-[#f8fafc]"
                           >
                             แก้ไข
                           </button>
@@ -725,7 +725,7 @@ export function AdminPanel({
                             type="button"
                             disabled={data.categories.length <= 1}
                             onClick={() => handleDeleteCategory(cat)}
-                            className="cursor-pointer rounded-xl border border-[#D4DFEF] bg-white px-4 py-2 text-[14px] leading-[20px] font-medium text-[#b42318] transition-colors duration-150 hover:bg-[#fef3f2] disabled:cursor-not-allowed disabled:opacity-40"
+                            className="cursor-pointer rounded-xl border border-[#cbd5e1] bg-white px-4 py-2 text-[14px] leading-[20px] font-medium text-[#b42318] transition-colors duration-150 hover:bg-[#fef3f2] disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             ลบ
                           </button>
@@ -744,15 +744,15 @@ export function AdminPanel({
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <form
               onSubmit={handleSaveSettings}
-              className="space-y-4 rounded-xl border border-[#DCE4F2] bg-white p-6 lg:col-span-7"
+              className="space-y-4 rounded-xl border border-[#dce3ec] bg-white p-6 lg:col-span-7"
             >
-              <h2 className="border-b border-[#E6EDF7] pb-2 text-[16px] leading-[24px] font-semibold text-[#0B2149]">
+              <h2 className="border-b border-[#E6EDF7] pb-2 text-[16px] leading-[24px] font-semibold text-[#1b1b1b]">
                 ข้อมูลโรงเรียนและประกาศ
               </h2>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                     ชื่อโรงเรียน
                   </label>
                   <input
@@ -761,11 +761,11 @@ export function AdminPanel({
                     onChange={(e) =>
                       setSettingsDraft((s) => ({ ...s, schoolName: e.target.value }))
                     }
-                    className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none"
+                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                     อักษรย่อโรงเรียน
                   </label>
                   <input
@@ -774,14 +774,14 @@ export function AdminPanel({
                     onChange={(e) =>
                       setSettingsDraft((s) => ({ ...s, schoolShortName: e.target.value }))
                     }
-                    className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none"
+                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                     ชื่อฝ่ายงาน
                   </label>
                   <input
@@ -790,11 +790,11 @@ export function AdminPanel({
                     onChange={(e) =>
                       setSettingsDraft((s) => ({ ...s, departmentName: e.target.value }))
                     }
-                    className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none"
+                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                     ภาคเรียน / ปีการศึกษา
                   </label>
                   <input
@@ -803,20 +803,20 @@ export function AdminPanel({
                     onChange={(e) =>
                       setSettingsDraft((s) => ({ ...s, academicYear: e.target.value }))
                     }
-                    className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none"
+                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="space-y-4 rounded-xl border border-[#DCE4F2] bg-[#F8FAFD] p-4">
-                <label className="flex cursor-pointer items-center gap-2 text-[14px] leading-[20px] font-medium text-[#0B2149]">
+              <div className="space-y-4 rounded-xl border border-[#dce3ec] bg-[#F8FAFD] p-4">
+                <label className="flex cursor-pointer items-center gap-2 text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                   <input
                     type="checkbox"
                     checked={settingsDraft.announcementEnabled}
                     onChange={(e) =>
                       setSettingsDraft((s) => ({ ...s, announcementEnabled: e.target.checked }))
                     }
-                    className="h-4 w-4 accent-[#15429C]"
+                    className="h-4 w-4 accent-[#0058e0]"
                   />
                   <span>แสดงแถบประกาศหน้าแรก</span>
                 </label>
@@ -828,7 +828,7 @@ export function AdminPanel({
                       setSettingsDraft((s) => ({ ...s, announcementLabel: e.target.value }))
                     }
                     placeholder="หัวข้อ"
-                    className="h-10 rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none sm:col-span-4"
+                    className="h-10 rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none sm:col-span-4"
                   />
                   <input
                     type="text"
@@ -837,13 +837,13 @@ export function AdminPanel({
                       setSettingsDraft((s) => ({ ...s, announcementText: e.target.value }))
                     }
                     placeholder="ข้อความประกาศ"
-                    className="h-10 rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none sm:col-span-8"
+                    className="h-10 rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none sm:col-span-8"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                   ไฟล์/ลิงก์รูปตราโรงเรียน
                 </label>
                 <div className="flex items-center gap-4">
@@ -859,13 +859,13 @@ export function AdminPanel({
                       setSettingsDraft((s) => ({ ...s, logoUrl: e.target.value }))
                     }
                     placeholder="/school-logo.png หรือ https://..."
-                    className="h-10 flex-1 rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none"
+                    className="h-10 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                   ที่อยู่โรงเรียน
                 </label>
                 <input
@@ -874,7 +874,7 @@ export function AdminPanel({
                   onChange={(e) =>
                     setSettingsDraft((s) => ({ ...s, address: e.target.value }))
                   }
-                  className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none"
+                  className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none"
                 />
               </div>
 
@@ -882,7 +882,7 @@ export function AdminPanel({
                 <button
                   type="submit"
                   disabled={savingSettings}
-                  className="h-10 cursor-pointer rounded-xl bg-[#15429C] px-4 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#0F337A] disabled:opacity-60"
+                  className="h-10 cursor-pointer rounded-xl bg-[#0058e0] px-4 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#0044b3] disabled:opacity-60"
                 >
                   {savingSettings ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'}
                 </button>
@@ -892,19 +892,19 @@ export function AdminPanel({
             <div className="space-y-6 lg:col-span-5">
               <form
                 onSubmit={handleChangePassword}
-                className="space-y-4 rounded-xl border border-[#DCE4F2] bg-white p-6"
+                className="space-y-4 rounded-xl border border-[#dce3ec] bg-white p-6"
               >
                 <div className="border-b border-[#E6EDF7] pb-2">
-                  <h2 className="text-[16px] leading-[24px] font-semibold text-[#0B2149]">
+                  <h2 className="text-[16px] leading-[24px] font-semibold text-[#1b1b1b]">
                     เปลี่ยนรหัสผ่าน
                   </h2>
-                  <p className="mt-1 text-[14px] leading-[20px] text-[#5B7096]">
-                    บัญชีผู้ใช้: <strong className="text-[#0B2149]">{data.authInfo.username}</strong>
+                  <p className="mt-1 text-[14px] leading-[20px] text-[#64748b]">
+                    บัญชีผู้ใช้: <strong className="text-[#1b1b1b]">{data.authInfo.username}</strong>
                   </p>
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                     รหัสผ่านปัจจุบัน
                   </label>
                   <input
@@ -912,11 +912,11 @@ export function AdminPanel({
                     required
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
-                    className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none"
+                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                     รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)
                   </label>
                   <input
@@ -925,11 +925,11 @@ export function AdminPanel({
                     minLength={6}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none"
+                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#0B2149]">
+                  <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
                     ยืนยันรหัสผ่านใหม่
                   </label>
                   <input
@@ -938,25 +938,25 @@ export function AdminPanel({
                     minLength={6}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="h-10 w-full rounded-xl border border-[#D4DFEF] bg-white px-4 text-[16px] leading-[24px] focus:border-[#15429C] focus:outline-none"
+                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={savingPassword}
-                  className="h-10 w-full cursor-pointer rounded-xl bg-[#15429C] px-4 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#0F337A] disabled:opacity-60"
+                  className="h-10 w-full cursor-pointer rounded-xl bg-[#0058e0] px-4 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#0044b3] disabled:opacity-60"
                 >
                   {savingPassword ? 'กำลังบันทึก...' : 'เปลี่ยนรหัสผ่าน'}
                 </button>
               </form>
 
-              <div className="space-y-4 rounded-xl border border-[#DCE4F2] bg-white p-6">
+              <div className="space-y-4 rounded-xl border border-[#dce3ec] bg-white p-6">
                 <div className="border-b border-[#E6EDF7] pb-2">
-                  <h2 className="text-[16px] leading-[24px] font-semibold text-[#0B2149]">
+                  <h2 className="text-[16px] leading-[24px] font-semibold text-[#1b1b1b]">
                     สำรองและนำเข้าข้อมูล
                   </h2>
-                  <p className="mt-1 text-[14px] leading-[20px] text-[#5B7096]">
+                  <p className="mt-1 text-[14px] leading-[20px] text-[#64748b]">
                     ส่งออกรายการทั้งหมดเป็นไฟล์ .json
                   </p>
                 </div>
@@ -965,14 +965,14 @@ export function AdminPanel({
                   <button
                     type="button"
                     onClick={handleExport}
-                    className="h-10 flex-1 cursor-pointer rounded-xl border border-[#D4DFEF] bg-white px-4 text-[14px] leading-[20px] font-medium text-[#0B2149] transition-colors duration-150 hover:bg-[#F4F7FB]"
+                    className="h-10 flex-1 cursor-pointer rounded-xl border border-[#cbd5e1] bg-white px-4 text-[14px] leading-[20px] font-medium text-[#1b1b1b] transition-colors duration-150 hover:bg-[#f8fafc]"
                   >
                     ส่งออกไฟล์
                   </button>
                   <button
                     type="button"
                     onClick={() => importInputRef.current?.click()}
-                    className="h-10 flex-1 cursor-pointer rounded-xl border border-[#D4DFEF] bg-white px-4 text-[14px] leading-[20px] font-medium text-[#0B2149] transition-colors duration-150 hover:bg-[#F4F7FB]"
+                    className="h-10 flex-1 cursor-pointer rounded-xl border border-[#cbd5e1] bg-white px-4 text-[14px] leading-[20px] font-medium text-[#1b1b1b] transition-colors duration-150 hover:bg-[#f8fafc]"
                   >
                     นำเข้าไฟล์
                   </button>
