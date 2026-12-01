@@ -220,7 +220,7 @@ function DocumentTableSection({ title, list }: { title: string; list: WorkItem[]
               <th className="px-4 py-2">ชื่องาน / เอกสาร</th>
               <th className="w-48 px-4 py-2">ผู้รับผิดชอบ</th>
               <th className="w-36 px-4 py-2">รูปแบบ</th>
-              <th className="w-36 px-4 py-2 text-right">ลิงก์</th>
+              <th className="w-40 px-4 py-2 text-right">ลิงก์</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#e8e6df]">
@@ -257,7 +257,7 @@ function DocumentTableSection({ title, list }: { title: string; list: WorkItem[]
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => api.trackClick(item.id)}
-                      className="inline-flex items-center gap-2 rounded-[6px] bg-[#0f766e] px-4 py-2 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#115e59]"
+                      className="inline-flex items-center gap-2 whitespace-nowrap rounded-[6px] bg-[#0f766e] px-4 py-2 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#115e59]"
                     >
                       <span>{drive.kind === 'folder' ? 'เปิดโฟลเดอร์' : 'เปิดไฟล์'}</span>
                       <ExternalLink className="h-4 w-4" />
