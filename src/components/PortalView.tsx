@@ -951,65 +951,53 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
               </button>
 
               {academicOpen && (
-                <div className="divide-y divide-[#eef2f7] p-2.5">
+                <div className="space-y-1 p-2">
                   {academicUnit.members.length > 0 ? (
                     academicUnit.members.map((member) => {
                       const photoSrc = resolveMediaUrl(member.photoUrl);
                       return (
-                        <div key={member.id} className="space-y-2 py-2.5 first:pt-0.5 last:pb-0.5">
-                          <div className="flex items-center gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setSelectedMemberModal({
-                                  unitName: academicUnit.name,
-                                  member,
-                                })
-                              }
-                              title="คลิกดูรายละเอียดและรูปขนาดใหญ่"
-                              className="h-14 w-14 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-[#cbd5e1] bg-[#f1f5f9] transition-opacity hover:opacity-90"
-                            >
-                              {photoSrc ? (
-                                <img
-                                  src={photoSrc}
-                                  alt={member.fullName}
-                                  className="h-full w-full object-cover"
-                                />
-                              ) : (
-                                <div className="flex h-full w-full items-center justify-center text-[#64748b]">
-                                  <User className="h-7 w-7" />
-                                </div>
-                              )}
-                            </button>
-                            <div className="min-w-0 flex-1">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSelectedMemberModal({
-                                    unitName: academicUnit.name,
-                                    member,
-                                  })
-                                }
-                                className="block cursor-pointer text-left text-[14px] leading-snug font-semibold text-[#1b1b1b] hover:text-[#0058e0]"
-                              >
-                                {member.fullName}
-                              </button>
-                              {member.position && (
-                                <p className="mt-0.5 text-[12px] leading-snug text-[#0058e0]">
-                                  {member.position}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-
-                          {member.tasks.length > 0 && (
-                            <div className="space-y-1.5">
-                              {member.tasks.map((task) => (
-                                <TaskLinkRow key={task.id} task={task} />
-                              ))}
-                            </div>
-                          )}
-                        </div>
+                        <button
+                          key={member.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedMemberModal({
+                              unitName: academicUnit.name,
+                              member,
+                            })
+                          }
+                          title="คลิกดูรายละเอียดและงานที่รับผิดชอบ"
+                          className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-[#eff6ff]"
+                        >
+                          <span className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[#cbd5e1] bg-[#f1f5f9]">
+                            {photoSrc ? (
+                              <img
+                                src={photoSrc}
+                                alt={member.fullName}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <span className="flex h-full w-full items-center justify-center text-[#64748b]">
+                                <User className="h-6 w-6" />
+                              </span>
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13.5px] leading-snug font-semibold text-[#1b1b1b] group-hover:text-[#0058e0]">
+                              {member.fullName}
+                            </span>
+                            {member.position && (
+                              <span className="block truncate text-[12px] leading-snug text-[#0058e0]">
+                                {member.position}
+                              </span>
+                            )}
+                            {member.tasks.length > 0 && (
+                              <span className="mt-0.5 inline-block rounded bg-[#e6f2ff] px-1.5 py-0.5 text-[10.5px] font-medium text-[#0058e0]">
+                                ดูงานรับผิดชอบ ({member.tasks.length})
+                              </span>
+                            )}
+                          </span>
+                          <ChevronRight className="h-4 w-4 shrink-0 text-[#94a3b8] transition-transform group-hover:translate-x-0.5 group-hover:text-[#0058e0]" />
+                        </button>
                       );
                     })
                   ) : (
@@ -1019,24 +1007,27 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                   )}
 
                   {academicGeneralTasks.length > 0 && (
-                    <div className="space-y-1.5 pt-2.5">
-                      <p className="text-[11px] font-semibold tracking-wide text-[#386188]">
-                        งานส่วนกลางกลุ่มบริหารงานวิชาการ
-                      </p>
-                      {academicGeneralTasks.map((task) => (
-                        <TaskLinkRow key={task.id} task={task} />
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="pt-2 text-right">
                     <button
                       type="button"
                       onClick={() => setSelectedUnitModal(academicUnit)}
-                      className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-[#0058e0] hover:underline"
+                      className="mt-1 flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-[#dce3ec] bg-[#f8fafc] px-2.5 py-2 text-left text-[12.5px] font-medium text-[#1b1b1b] transition-colors hover:border-[#0058e0] hover:bg-[#eff6ff] hover:text-[#0058e0]"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Briefcase className="h-3.5 w-3.5 text-[#0058e0]" />
+                        <span>งานส่วนกลาง ({academicGeneralTasks.length} งาน)</span>
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[#64748b]" />
+                    </button>
+                  )}
+
+                  <div className="border-t border-[#eef2f7] pt-2 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedUnitModal(academicUnit)}
+                      className="inline-flex cursor-pointer items-center gap-1 px-1 text-[12px] font-medium text-[#0058e0] hover:underline"
                     >
                       <Maximize2 className="h-3 w-3" />
-                      <span>ดูโครงสร้างทั้งหมด</span>
+                      <span>ดูโครงสร้างและงานทั้งหมด</span>
                     </button>
                   </div>
                 </div>
@@ -1119,92 +1110,72 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                         </button>
 
                         {isOpen && (
-                          <div className="space-y-3 border-t border-[#e2e8f0] bg-[#fafcff] px-3 py-3">
-                            {/* Members in this Subject Group */}
-                            <div>
-                              <p className="mb-1.5 text-[11.5px] font-semibold text-[#386188]">
-                                บุคลากรประจำกลุ่มสาระฯ
+                          <div className="space-y-2 border-t border-[#e2e8f0] bg-[#fafcff] px-2.5 py-2.5">
+                            {/* Compact Clickable Members in this Subject Group */}
+                            {group.members.length > 0 ? (
+                              <div className="space-y-1.5">
+                                {group.members.map((member) => {
+                                  const pSrc = resolveMediaUrl(member.photoUrl);
+                                  return (
+                                    <button
+                                      key={member.id}
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedMemberModal({
+                                          unitName: group.name,
+                                          member,
+                                        })
+                                      }
+                                      className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-[#e2e8f0] bg-white p-2 text-left transition-colors hover:border-[#0058e0] hover:bg-[#eff6ff]"
+                                    >
+                                      <span className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-[#cbd5e1] bg-[#f1f5f9]">
+                                        {pSrc ? (
+                                          <img
+                                            src={pSrc}
+                                            alt={member.fullName}
+                                            className="h-full w-full object-cover"
+                                          />
+                                        ) : (
+                                          <span className="flex h-full w-full items-center justify-center text-[#64748b]">
+                                            <User className="h-5 w-5" />
+                                          </span>
+                                        )}
+                                      </span>
+                                      <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-[13px] font-semibold text-[#1b1b1b] group-hover:text-[#0058e0]">
+                                          {member.fullName}
+                                        </span>
+                                        {member.position && (
+                                          <span className="block truncate text-[11.5px] text-[#0058e0]">
+                                            {member.position}
+                                          </span>
+                                        )}
+                                      </span>
+                                      <ChevronRight className="h-4 w-4 shrink-0 text-[#94a3b8] group-hover:text-[#0058e0]" />
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="rounded-lg border border-dashed border-[#cbd5e1] bg-white px-2.5 py-2 text-[12px] text-[#64748b]">
+                                ยังไม่มีรายชื่อบุคลากร (เพิ่มในหน้าแอดมิน)
                               </p>
-                              {group.members.length > 0 ? (
-                                <div className="space-y-2">
-                                  {group.members.map((member) => {
-                                    const pSrc = resolveMediaUrl(member.photoUrl);
-                                    return (
-                                      <div
-                                        key={member.id}
-                                        className="flex items-center gap-2.5 rounded-lg border border-[#e2e8f0] bg-white p-2"
-                                      >
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setSelectedMemberModal({
-                                              unitName: group.name,
-                                              member,
-                                            })
-                                          }
-                                          className="h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-[#cbd5e1] bg-[#f1f5f9]"
-                                        >
-                                          {pSrc ? (
-                                            <img
-                                              src={pSrc}
-                                              alt={member.fullName}
-                                              className="h-full w-full object-cover"
-                                            />
-                                          ) : (
-                                            <div className="flex h-full w-full items-center justify-center text-[#64748b]">
-                                              <User className="h-5 w-5" />
-                                            </div>
-                                          )}
-                                        </button>
-                                        <div className="min-w-0 flex-1">
-                                          <p className="truncate text-[13px] font-semibold text-[#1b1b1b]">
-                                            {member.fullName}
-                                          </p>
-                                          {member.position && (
-                                            <p className="truncate text-[11.5px] text-[#0058e0]">
-                                              {member.position}
-                                            </p>
-                                          )}
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              ) : (
-                                <p className="rounded-lg border border-dashed border-[#cbd5e1] bg-white px-2.5 py-2 text-[12px] text-[#64748b]">
-                                  ยังไม่มีรายชื่อบุคลากร (เพิ่มรูปและชื่อในหน้าแอดมิน)
-                                </p>
-                              )}
-                            </div>
+                            )}
 
-                            {/* Tasks of this Subject Group */}
-                            <div>
-                              <p className="mb-1.5 text-[11.5px] font-semibold text-[#386188]">
-                                งานและเอกสารของกลุ่มสาระฯ
-                              </p>
-                              {group.tasks.length > 0 ? (
-                                <div className="space-y-1.5">
-                                  {group.tasks.map((task) => (
-                                    <TaskLinkRow key={task.id} task={task} />
-                                  ))}
-                                </div>
-                              ) : (
-                                <p className="rounded-lg border border-dashed border-[#cbd5e1] bg-white px-2.5 py-2 text-[12px] text-[#64748b]">
-                                  ยังไม่มีรายการงาน (เพิ่มงานและลิงก์ในหน้าแอดมิน)
-                                </p>
-                              )}
-                            </div>
-
-                            <div className="flex justify-end">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedUnitModal(group)}
-                                className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-[#0058e0] hover:underline"
-                              >
-                                <Maximize2 className="h-3 w-3" />
-                                <span>ขยายดูเต็มหน้าจอ</span>
-                              </button>
-                            </div>
+                            {/* Compact Click-to-View Tasks Button (opens modal instead of long list) */}
+                            <button
+                              type="button"
+                              onClick={() => setSelectedUnitModal(group)}
+                              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-[#0058e0]/25 bg-[#e6f2ff] px-3 py-2 text-left text-[12.5px] font-medium text-[#0058e0] transition-colors hover:bg-[#0058e0] hover:text-white"
+                            >
+                              <span className="flex items-center gap-1.5">
+                                <Briefcase className="h-3.5 w-3.5 shrink-0" />
+                                <span>
+                                  ดูงานและเอกสารของกลุ่มสาระฯ ({group.tasks.length} งาน)
+                                </span>
+                              </span>
+                              <ChevronRight className="h-4 w-4 shrink-0" />
+                            </button>
                           </div>
                         )}
                       </div>
