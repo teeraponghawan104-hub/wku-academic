@@ -1,8 +1,13 @@
 import type {
   AdminPortalData,
+  CalendarEvent,
   Category,
   PortalSettings,
+  PortalUnit,
   PublicPortalData,
+  UnitMember,
+  UnitTask,
+  UnitType,
   WorkItem,
 } from '../types';
 import { supabase } from './supabase';
@@ -23,6 +28,7 @@ interface SettingsRow {
   announcement_label: string;
   announcement_text: string;
   logo_url: string;
+  header_banner_url: string | null;
   is_default_password: boolean;
   updated_at: string;
 }
@@ -32,6 +38,7 @@ interface CategoryRow {
   code: string;
   name: string;
   description: string;
+  icon_image_url: string | null;
   sort_order: number;
 }
 
@@ -44,11 +51,61 @@ interface WorkItemRow {
   drive_url: string;
   responsible: string;
   icon: string;
+  icon_image_url: string | null;
+  cover_image_url: string | null;
   featured: boolean;
   badge: string;
   is_published: boolean;
   is_sample: boolean;
   base_clicks: number;
+  sort_order: number;
+  updated_at: string;
+}
+
+interface CalendarEventRow {
+  id: string;
+  title: string;
+  event_date: string;
+  end_date: string | null;
+  time_text: string;
+  location: string;
+  description: string;
+  link_url: string;
+  image_url: string;
+  color: string;
+  updated_at: string;
+}
+
+interface PortalUnitRow {
+  id: string;
+  unit_type: UnitType;
+  name: string;
+  short_name: string;
+  description: string;
+  icon_image_url: string;
+  color: string;
+  sort_order: number;
+  updated_at: string;
+}
+
+interface UnitMemberRow {
+  id: string;
+  unit_id: string;
+  full_name: string;
+  position: string;
+  photo_url: string;
+  sort_order: number;
+  updated_at: string;
+}
+
+interface UnitTaskRow {
+  id: string;
+  unit_id: string;
+  member_id: string | null;
+  title: string;
+  description: string;
+  drive_url: string;
+  icon_image_url: string;
   sort_order: number;
   updated_at: string;
 }
@@ -69,6 +126,7 @@ function mapSettings(row: SettingsRow): PortalSettings {
     announcementLabel: row.announcement_label,
     announcementText: row.announcement_text,
     logoUrl: row.logo_url,
+    headerBannerUrl: row.header_banner_url || '',
   };
 }
 
@@ -78,6 +136,7 @@ function mapCategory(row: CategoryRow): Category {
     code: row.code,
     name: row.name,
     description: row.description,
+    iconImageUrl: row.icon_image_url || '',
     order: row.sort_order,
   };
 }
@@ -92,6 +151,8 @@ function mapWorkItem(row: WorkItemRow, clickExtras = 0): WorkItem {
     driveUrl: row.drive_url,
     responsible: row.responsible,
     icon: row.icon,
+    iconImageUrl: row.icon_image_url || '',
+    coverImageUrl: row.cover_image_url || '',
     featured: row.featured,
     badge: row.badge,
     isPublished: row.is_published,
@@ -100,6 +161,85 @@ function mapWorkItem(row: WorkItemRow, clickExtras = 0): WorkItem {
     order: row.sort_order,
     updatedAt: row.updated_at,
   };
+}
+
+function mapCalendarEvent(row: CalendarEventRow): CalendarEvent {
+  return {
+    id: row.id,
+    title: row.title,
+    eventDate: row.event_date,
+    endDate: row.end_date || null,
+    timeText: row.time_text || '',
+    location: row.location || '',
+    description: row.description || '',
+    linkUrl: row.link_url || '',
+    imageUrl: row.image_url || '',
+    color: row.color || '#0058e0',
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapUnits(
+  unitRows: PortalUnitRow[],
+  memberRows: UnitMemberRow[],
+  taskRows: UnitTaskRow[],
+): PortalUnit[] {
+  const tasksByUnit = new Map<string, UnitTask[]>();
+  const tasksByMember = new Map<string, UnitTask[]>();
+
+  for (const row of taskRows) {
+    const task: UnitTask = {
+      id: row.id,
+      unitId: row.unit_id,
+      memberId: row.member_id || null,
+      title: row.title,
+      description: row.description || '',
+      driveUrl: row.drive_url || '',
+      iconImageUrl: row.icon_image_url || '',
+      order: row.sort_order,
+      updatedAt: row.updated_at,
+    };
+    const uList = tasksByUnit.get(task.unitId) || [];
+    uList.push(task);
+    tasksByUnit.set(task.unitId, uList);
+
+    if (task.memberId) {
+      const mList = tasksByMember.get(task.memberId) || [];
+      mList.push(task);
+      tasksByMember.set(task.memberId, mList);
+    }
+  }
+
+  const membersByUnit = new Map<string, UnitMember[]>();
+  for (const row of memberRows) {
+    const member: UnitMember = {
+      id: row.id,
+      unitId: row.unit_id,
+      fullName: row.full_name,
+      position: row.position || '',
+      photoUrl: row.photo_url || '',
+      order: row.sort_order,
+      updatedAt: row.updated_at,
+      tasks: tasksByMember.get(row.id) || [],
+    };
+    const list = membersByUnit.get(member.unitId) || [];
+    list.push(member);
+    membersByUnit.set(member.unitId, list);
+  }
+
+  return unitRows.map((row) => ({
+    id: row.id,
+    unitType: row.unit_type,
+    name: row.name,
+    shortName: row.short_name || row.name,
+    description: row.description || '',
+    iconImageUrl: row.icon_image_url || '',
+    color: row.color || '#0058e0',
+    order: row.sort_order,
+    updatedAt: row.updated_at,
+    members: membersByUnit.get(row.id) || [],
+    tasks: tasksByUnit.get(row.id) || [],
+  }));
 }
 
 function isValidHttpUrl(url: string): boolean {
@@ -111,38 +251,159 @@ function isValidHttpUrl(url: string): boolean {
   }
 }
 
+function isValidOptionalImageUrl(url: string): boolean {
+  const clean = url.trim();
+  if (!clean) return true;
+  if (clean.startsWith('/') && !clean.startsWith('//')) return true;
+  return isValidHttpUrl(clean);
+}
+
 function formatUsername(email?: string | null): string {
   if (!email) return 'admin';
   return email.endsWith('@worakhun.local') ? email.replace('@worakhun.local', '') : email;
 }
 
+async function optimizeImageForUpload(file: File): Promise<{ blob: Blob; ext: string; contentType: string }> {
+  const mime = file.type.toLowerCase();
+  if (mime === 'image/svg+xml' || mime === 'image/gif') {
+    const ext = mime === 'image/svg+xml' ? 'svg' : 'gif';
+    return { blob: file, ext, contentType: mime };
+  }
+
+  // Gently downscale large raster images (> 1280px) client-side to keep uploads crisp & fast
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const maxDim = 1280;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      if (scale === 1 && file.size <= 1_500_000) {
+        const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+        resolve({ blob: file, ext, contentType: mime || 'image/jpeg' });
+        return;
+      }
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        const ext = mime === 'image/png' ? 'png' : 'jpg';
+        resolve({ blob: file, ext, contentType: mime || 'image/jpeg' });
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      const outMime = mime === 'image/png' ? 'image/png' : 'image/webp';
+      const outExt = outMime === 'image/png' ? 'png' : 'webp';
+      canvas.toBlob(
+        (blob) => {
+          if (blob) {
+            resolve({ blob, ext: outExt, contentType: outMime });
+          } else {
+            const ext = mime === 'image/png' ? 'png' : 'jpg';
+            resolve({ blob: file, ext, contentType: mime || 'image/jpeg' });
+          }
+        },
+        outMime,
+        0.86,
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      const ext = mime === 'image/png' ? 'png' : 'jpg';
+      resolve({ blob: file, ext, contentType: mime || 'image/jpeg' });
+    };
+    img.src = objectUrl;
+  });
+}
+
 export const api = {
+  uploadImage: async (file: File, folder = 'general'): Promise<string> => {
+    if (!file.type.startsWith('image/')) {
+      throw new Error('กรุณาเลือกไฟล์รูปภาพเท่านั้น (JPG, PNG, WebP, GIF, SVG)');
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error('ขนาดรูปภาพต้องไม่เกิน 5 MB');
+    }
+
+    const { blob, ext, contentType } = await optimizeImageForUpload(file);
+    const safeFolder = folder.replace(/[^a-z0-9-_]/gi, '') || 'general';
+    const filePath = `${safeFolder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+
+    const { error } = await supabase.storage
+      .from('portal-media')
+      .upload(filePath, blob, { upsert: true, contentType });
+
+    if (error) {
+      throw new Error(`อัปโหลดรูปภาพไม่สำเร็จ: ${error.message}`);
+    }
+
+    const { data } = supabase.storage.from('portal-media').getPublicUrl(filePath);
+    return data.publicUrl;
+  },
+
   getPortal: async (): Promise<PublicPortalData> => {
-    const [settingsRes, categoriesRes, itemsRes] = await Promise.all([
-      supabase.from('portal_settings').select('*').eq('id', 1).single(),
-      supabase.from('categories').select('*').order('sort_order', { ascending: true }),
-      supabase
-        .from('work_items')
-        .select('*')
-        .eq('is_published', true)
-        .order('sort_order', { ascending: true }),
-    ]);
+    const [settingsRes, categoriesRes, itemsRes, eventsRes, unitsRes, membersRes, tasksRes] =
+      await Promise.all([
+        supabase.from('portal_settings').select('*').eq('id', 1).single(),
+        supabase.from('categories').select('*').order('sort_order', { ascending: true }),
+        supabase
+          .from('work_items')
+          .select('*')
+          .eq('is_published', true)
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('calendar_events')
+          .select('*')
+          .order('event_date', { ascending: true }),
+        supabase
+          .from('portal_units')
+          .select('*')
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('unit_members')
+          .select('*')
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('unit_tasks')
+          .select('*')
+          .order('sort_order', { ascending: true }),
+      ]);
 
     if (settingsRes.error) throw new Error(settingsRes.error.message);
     if (categoriesRes.error) throw new Error(categoriesRes.error.message);
     if (itemsRes.error) throw new Error(itemsRes.error.message);
+    if (eventsRes.error) throw new Error(eventsRes.error.message);
+    if (unitsRes.error) throw new Error(unitsRes.error.message);
+    if (membersRes.error) throw new Error(membersRes.error.message);
+    if (tasksRes.error) throw new Error(tasksRes.error.message);
 
     const settingsRow = settingsRes.data as SettingsRow;
     const itemRows = (itemsRes.data || []) as WorkItemRow[];
-    const latestUpdate = [settingsRow.updated_at, ...itemRows.map((i) => i.updated_at)]
-      .filter(Boolean)
-      .sort()
-      .pop() || settingsRow.updated_at;
+    const eventRows = (eventsRes.data || []) as CalendarEventRow[];
+    const unitRows = (unitsRes.data || []) as PortalUnitRow[];
+    const memberRows = (membersRes.data || []) as UnitMemberRow[];
+    const taskRows = (tasksRes.data || []) as UnitTaskRow[];
+
+    const latestUpdate =
+      [
+        settingsRow.updated_at,
+        ...itemRows.map((i) => i.updated_at),
+        ...eventRows.map((e) => e.updated_at),
+        ...unitRows.map((u) => u.updated_at),
+      ]
+        .filter(Boolean)
+        .sort()
+        .pop() || settingsRow.updated_at;
 
     return {
       settings: mapSettings(settingsRow),
       categories: ((categoriesRes.data || []) as CategoryRow[]).map(mapCategory),
       items: itemRows.map((row) => mapWorkItem(row, 0)),
+      calendarEvents: eventRows.map(mapCalendarEvent),
+      units: mapUnits(unitRows, memberRows, taskRows),
       updatedAt: latestUpdate,
     };
   },
@@ -219,17 +480,35 @@ export const api = {
   },
 
   getAdminData: async (): Promise<AdminPortalData> => {
-    const [{ data: userData }, settingsRes, categoriesRes, itemsRes, clicksRes] = await Promise.all([
+    const [
+      { data: userData },
+      settingsRes,
+      categoriesRes,
+      itemsRes,
+      clicksRes,
+      eventsRes,
+      unitsRes,
+      membersRes,
+      tasksRes,
+    ] = await Promise.all([
       supabase.auth.getUser(),
       supabase.from('portal_settings').select('*').eq('id', 1).single(),
       supabase.from('categories').select('*').order('sort_order', { ascending: true }),
       supabase.from('work_items').select('*').order('sort_order', { ascending: true }),
       supabase.from('work_item_clicks').select('item_id'),
+      supabase.from('calendar_events').select('*').order('event_date', { ascending: true }),
+      supabase.from('portal_units').select('*').order('sort_order', { ascending: true }),
+      supabase.from('unit_members').select('*').order('sort_order', { ascending: true }),
+      supabase.from('unit_tasks').select('*').order('sort_order', { ascending: true }),
     ]);
 
     if (settingsRes.error) throw new Error(settingsRes.error.message);
     if (categoriesRes.error) throw new Error(categoriesRes.error.message);
     if (itemsRes.error) throw new Error(itemsRes.error.message);
+    if (eventsRes.error) throw new Error(eventsRes.error.message);
+    if (unitsRes.error) throw new Error(unitsRes.error.message);
+    if (membersRes.error) throw new Error(membersRes.error.message);
+    if (tasksRes.error) throw new Error(tasksRes.error.message);
 
     const clickCounts = new Map<string, number>();
     for (const row of (clicksRes.data || []) as { item_id: string }[]) {
@@ -238,15 +517,28 @@ export const api = {
 
     const settingsRow = settingsRes.data as SettingsRow;
     const itemRows = (itemsRes.data || []) as WorkItemRow[];
-    const latestUpdate = [settingsRow.updated_at, ...itemRows.map((i) => i.updated_at)]
-      .filter(Boolean)
-      .sort()
-      .pop() || settingsRow.updated_at;
+    const eventRows = (eventsRes.data || []) as CalendarEventRow[];
+    const unitRows = (unitsRes.data || []) as PortalUnitRow[];
+    const memberRows = (membersRes.data || []) as UnitMemberRow[];
+    const taskRows = (tasksRes.data || []) as UnitTaskRow[];
+
+    const latestUpdate =
+      [
+        settingsRow.updated_at,
+        ...itemRows.map((i) => i.updated_at),
+        ...eventRows.map((e) => e.updated_at),
+        ...unitRows.map((u) => u.updated_at),
+      ]
+        .filter(Boolean)
+        .sort()
+        .pop() || settingsRow.updated_at;
 
     return {
       settings: mapSettings(settingsRow),
       categories: ((categoriesRes.data || []) as CategoryRow[]).map(mapCategory),
       items: itemRows.map((row) => mapWorkItem(row, clickCounts.get(row.id) || 0)),
+      calendarEvents: eventRows.map(mapCalendarEvent),
+      units: mapUnits(unitRows, memberRows, taskRows),
       authInfo: {
         username: formatUsername(userData.user?.email),
         isDefaultPassword: Boolean(settingsRow.is_default_password),
@@ -257,9 +549,12 @@ export const api = {
 
   updateSettings: async (settings: PortalSettings): Promise<AdminPortalData> => {
     const logoUrl = String(settings.logoUrl || '').trim();
-    const isLocalAsset = logoUrl.startsWith('/') && !logoUrl.startsWith('//');
-    if (logoUrl && !isLocalAsset && !isValidHttpUrl(logoUrl)) {
+    const headerBannerUrl = String(settings.headerBannerUrl || '').trim();
+    if (!isValidOptionalImageUrl(logoUrl)) {
       throw new Error('ลิงก์รูปตราสัญลักษณ์ต้องเป็นพาธภายใน (เช่น /school-logo.png) หรือ URL ที่ขึ้นต้นด้วย https://');
+    }
+    if (!isValidOptionalImageUrl(headerBannerUrl)) {
+      throw new Error('ลิงก์รูปพื้นหลังหัวเว็บไม่ถูกต้อง');
     }
 
     const { error } = await supabase
@@ -279,6 +574,7 @@ export const api = {
         announcement_label: settings.announcementLabel.trim() || 'ประกาศ',
         announcement_text: settings.announcementText.trim(),
         logo_url: logoUrl || '/school-logo.png',
+        header_banner_url: headerBannerUrl,
         updated_at: new Date().toISOString(),
       })
       .eq('id', 1);
@@ -290,9 +586,14 @@ export const api = {
   createItem: async (payload: Partial<WorkItem>): Promise<{ data: AdminPortalData }> => {
     const title = String(payload.title || '').trim();
     const driveUrl = String(payload.driveUrl || '').trim();
+    const iconImageUrl = String(payload.iconImageUrl || '').trim();
+    const coverImageUrl = String(payload.coverImageUrl || '').trim();
     if (!title) throw new Error('กรุณาระบุชื่องาน');
     if (!isValidHttpUrl(driveUrl)) {
       throw new Error('กรุณาระบุลิงก์ Google Drive ที่ถูกต้อง (ขึ้นต้นด้วย https://)');
+    }
+    if (!isValidOptionalImageUrl(iconImageUrl) || !isValidOptionalImageUrl(coverImageUrl)) {
+      throw new Error('ลิงก์รูปภาพไม่ถูกต้อง');
     }
 
     const { data: existing } = await supabase
@@ -312,6 +613,8 @@ export const api = {
       drive_url: driveUrl,
       responsible: String(payload.responsible || 'กลุ่มบริหารงานวิชาการ').trim(),
       icon: String(payload.icon || 'folder').trim(),
+      icon_image_url: iconImageUrl,
+      cover_image_url: coverImageUrl,
       featured: Boolean(payload.featured),
       badge: String(payload.badge || '').trim(),
       is_published: payload.isPublished !== false,
@@ -347,6 +650,16 @@ export const api = {
     if (payload.categoryId !== undefined) updateData.category_id = String(payload.categoryId);
     if (payload.responsible !== undefined) updateData.responsible = String(payload.responsible).trim();
     if (payload.icon !== undefined) updateData.icon = String(payload.icon).trim();
+    if (payload.iconImageUrl !== undefined) {
+      const val = String(payload.iconImageUrl).trim();
+      if (!isValidOptionalImageUrl(val)) throw new Error('ลิงก์รูปไอคอนไม่ถูกต้อง');
+      updateData.icon_image_url = val;
+    }
+    if (payload.coverImageUrl !== undefined) {
+      const val = String(payload.coverImageUrl).trim();
+      if (!isValidOptionalImageUrl(val)) throw new Error('ลิงก์รูปหน้าปกไม่ถูกต้อง');
+      updateData.cover_image_url = val;
+    }
     if (payload.featured !== undefined) updateData.featured = Boolean(payload.featured);
     if (payload.badge !== undefined) updateData.badge = String(payload.badge).trim();
     if (payload.isPublished !== undefined) updateData.is_published = Boolean(payload.isPublished);
@@ -377,7 +690,9 @@ export const api = {
 
   createCategory: async (payload: Partial<Category>): Promise<{ data: AdminPortalData }> => {
     const name = String(payload.name || '').trim();
+    const iconImageUrl = String(payload.iconImageUrl || '').trim();
     if (!name) throw new Error('กรุณาระบุชื่อหมวดหมู่งาน');
+    if (!isValidOptionalImageUrl(iconImageUrl)) throw new Error('ลิงก์รูปไอคอนหมวดหมู่ไม่ถูกต้อง');
 
     const { data: existing } = await supabase
       .from('categories')
@@ -391,6 +706,7 @@ export const api = {
       code: String(payload.code || '').trim(),
       name,
       description: String(payload.description || '').trim(),
+      icon_image_url: iconImageUrl,
       sort_order: maxOrder + 1,
     });
     if (error) throw new Error(error.message);
@@ -399,13 +715,16 @@ export const api = {
 
   updateCategory: async (id: string, payload: Partial<Category>): Promise<{ data: AdminPortalData }> => {
     const name = String(payload.name || '').trim();
+    const iconImageUrl = String(payload.iconImageUrl || '').trim();
     if (!name) throw new Error('ชื่อหมวดหมู่ต้องไม่ว่าง');
+    if (!isValidOptionalImageUrl(iconImageUrl)) throw new Error('ลิงก์รูปไอคอนหมวดหมู่ไม่ถูกต้อง');
     const { error } = await supabase
       .from('categories')
       .update({
         code: String(payload.code || '').trim(),
         name,
         description: String(payload.description || '').trim(),
+        icon_image_url: iconImageUrl,
       })
       .eq('id', id);
     if (error) throw new Error(error.message);
@@ -430,6 +749,241 @@ export const api = {
     if (reassignError) throw new Error(reassignError.message);
 
     const { error } = await supabase.from('categories').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    return { data: await api.getAdminData() };
+  },
+
+  // --- Calendar Events CRUD (Admin Only) ---
+  createCalendarEvent: async (payload: Partial<CalendarEvent>): Promise<{ data: AdminPortalData }> => {
+    const title = String(payload.title || '').trim();
+    const eventDate = String(payload.eventDate || '').trim();
+    const endDate = payload.endDate ? String(payload.endDate).trim() : null;
+    const linkUrl = String(payload.linkUrl || '').trim();
+    const imageUrl = String(payload.imageUrl || '').trim();
+
+    if (!title) throw new Error('กรุณาระบุชื่อกิจกรรม');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) throw new Error('กรุณาเลือกวันที่กิจกรรม');
+    if (endDate && !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) throw new Error('วันสิ้นสุดไม่ถูกต้อง');
+    if (endDate && endDate < eventDate) throw new Error('วันสิ้นสุดต้องไม่ก่อนวันเริ่มต้น');
+    if (linkUrl && !isValidHttpUrl(linkUrl)) throw new Error('ลิงก์เพิ่มเติมต้องขึ้นต้นด้วย https://');
+    if (!isValidOptionalImageUrl(imageUrl)) throw new Error('ลิงก์รูปภาพกิจกรรมไม่ถูกต้อง');
+
+    const { error } = await supabase.from('calendar_events').insert({
+      id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+      title,
+      event_date: eventDate,
+      end_date: endDate || null,
+      time_text: String(payload.timeText || '').trim(),
+      location: String(payload.location || '').trim(),
+      description: String(payload.description || '').trim(),
+      link_url: linkUrl,
+      image_url: imageUrl,
+      color: String(payload.color || '#0058e0').trim(),
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    return { data: await api.getAdminData() };
+  },
+
+  updateCalendarEvent: async (
+    id: string,
+    payload: Partial<CalendarEvent>,
+  ): Promise<{ data: AdminPortalData }> => {
+    const title = String(payload.title || '').trim();
+    const eventDate = String(payload.eventDate || '').trim();
+    const endDate = payload.endDate ? String(payload.endDate).trim() : null;
+    const linkUrl = String(payload.linkUrl || '').trim();
+    const imageUrl = String(payload.imageUrl || '').trim();
+
+    if (!title) throw new Error('กรุณาระบุชื่อกิจกรรม');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) throw new Error('กรุณาเลือกวันที่กิจกรรม');
+    if (endDate && endDate < eventDate) throw new Error('วันสิ้นสุดต้องไม่ก่อนวันเริ่มต้น');
+    if (linkUrl && !isValidHttpUrl(linkUrl)) throw new Error('ลิงก์เพิ่มเติมต้องขึ้นต้นด้วย https://');
+    if (!isValidOptionalImageUrl(imageUrl)) throw new Error('ลิงก์รูปภาพกิจกรรมไม่ถูกต้อง');
+
+    const { error } = await supabase
+      .from('calendar_events')
+      .update({
+        title,
+        event_date: eventDate,
+        end_date: endDate || null,
+        time_text: String(payload.timeText || '').trim(),
+        location: String(payload.location || '').trim(),
+        description: String(payload.description || '').trim(),
+        link_url: linkUrl,
+        image_url: imageUrl,
+        color: String(payload.color || '#0058e0').trim(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', id);
+    if (error) throw new Error(error.message);
+    return { data: await api.getAdminData() };
+  },
+
+  deleteCalendarEvent: async (id: string): Promise<{ data: AdminPortalData }> => {
+    const { error } = await supabase.from('calendar_events').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    return { data: await api.getAdminData() };
+  },
+
+  // --- Portal Units / Academic Staff / 8 Subject Groups CRUD (Admin Only) ---
+  updateUnit: async (id: string, payload: Partial<PortalUnit>): Promise<{ data: AdminPortalData }> => {
+    const name = String(payload.name || '').trim();
+    const iconImageUrl = String(payload.iconImageUrl || '').trim();
+    if (!name) throw new Error('กรุณาระบุชื่อหน่วยงาน/กลุ่มสาระ');
+    if (!isValidOptionalImageUrl(iconImageUrl)) throw new Error('ลิงก์รูปไอคอนไม่ถูกต้อง');
+
+    const { error } = await supabase
+      .from('portal_units')
+      .update({
+        name,
+        short_name: String(payload.shortName || name).trim(),
+        description: String(payload.description || '').trim(),
+        icon_image_url: iconImageUrl,
+        color: String(payload.color || '#0058e0').trim(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', id);
+    if (error) throw new Error(error.message);
+    return { data: await api.getAdminData() };
+  },
+
+  createUnitMember: async (payload: {
+    unitId: string;
+    fullName: string;
+    position?: string;
+    photoUrl?: string;
+  }): Promise<{ data: AdminPortalData }> => {
+    const fullName = String(payload.fullName || '').trim();
+    const photoUrl = String(payload.photoUrl || '').trim();
+    if (!fullName) throw new Error('กรุณาระบุชื่อ-สกุลบุคลากร');
+    if (!isValidOptionalImageUrl(photoUrl)) throw new Error('ลิงก์รูปบุคลากรไม่ถูกต้อง');
+
+    const { data: existing } = await supabase
+      .from('unit_members')
+      .select('sort_order')
+      .eq('unit_id', payload.unitId)
+      .order('sort_order', { ascending: false })
+      .limit(1);
+    const maxOrder = existing?.[0]?.sort_order ?? 0;
+
+    const { error } = await supabase.from('unit_members').insert({
+      id: `mem-${crypto.randomUUID().slice(0, 8)}`,
+      unit_id: payload.unitId,
+      full_name: fullName,
+      position: String(payload.position || '').trim(),
+      photo_url: photoUrl,
+      sort_order: maxOrder + 1,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    return { data: await api.getAdminData() };
+  },
+
+  updateUnitMember: async (
+    id: string,
+    payload: { fullName: string; position?: string; photoUrl?: string },
+  ): Promise<{ data: AdminPortalData }> => {
+    const fullName = String(payload.fullName || '').trim();
+    const photoUrl = String(payload.photoUrl || '').trim();
+    if (!fullName) throw new Error('กรุณาระบุชื่อ-สกุลบุคลากร');
+    if (!isValidOptionalImageUrl(photoUrl)) throw new Error('ลิงก์รูปบุคลากรไม่ถูกต้อง');
+
+    const { error } = await supabase
+      .from('unit_members')
+      .update({
+        full_name: fullName,
+        position: String(payload.position || '').trim(),
+        photo_url: photoUrl,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', id);
+    if (error) throw new Error(error.message);
+    return { data: await api.getAdminData() };
+  },
+
+  deleteUnitMember: async (id: string): Promise<{ data: AdminPortalData }> => {
+    const { error } = await supabase.from('unit_members').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    return { data: await api.getAdminData() };
+  },
+
+  createUnitTask: async (payload: {
+    unitId: string;
+    memberId?: string | null;
+    title: string;
+    description?: string;
+    driveUrl?: string;
+    iconImageUrl?: string;
+  }): Promise<{ data: AdminPortalData }> => {
+    const title = String(payload.title || '').trim();
+    const driveUrl = String(payload.driveUrl || '').trim();
+    const iconImageUrl = String(payload.iconImageUrl || '').trim();
+    if (!title) throw new Error('กรุณาระบุชื่องาน');
+    if (driveUrl && !isValidHttpUrl(driveUrl)) {
+      throw new Error('ลิงก์เอกสารต้องขึ้นต้นด้วย https://');
+    }
+    if (!isValidOptionalImageUrl(iconImageUrl)) throw new Error('ลิงก์รูปไอคอนงานไม่ถูกต้อง');
+
+    const { data: existing } = await supabase
+      .from('unit_tasks')
+      .select('sort_order')
+      .eq('unit_id', payload.unitId)
+      .order('sort_order', { ascending: false })
+      .limit(1);
+    const maxOrder = existing?.[0]?.sort_order ?? 0;
+
+    const { error } = await supabase.from('unit_tasks').insert({
+      id: `task-${crypto.randomUUID().slice(0, 8)}`,
+      unit_id: payload.unitId,
+      member_id: payload.memberId || null,
+      title,
+      description: String(payload.description || '').trim(),
+      drive_url: driveUrl,
+      icon_image_url: iconImageUrl,
+      sort_order: maxOrder + 1,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+    return { data: await api.getAdminData() };
+  },
+
+  updateUnitTask: async (
+    id: string,
+    payload: {
+      memberId?: string | null;
+      title: string;
+      description?: string;
+      driveUrl?: string;
+      iconImageUrl?: string;
+    },
+  ): Promise<{ data: AdminPortalData }> => {
+    const title = String(payload.title || '').trim();
+    const driveUrl = String(payload.driveUrl || '').trim();
+    const iconImageUrl = String(payload.iconImageUrl || '').trim();
+    if (!title) throw new Error('กรุณาระบุชื่องาน');
+    if (driveUrl && !isValidHttpUrl(driveUrl)) {
+      throw new Error('ลิงก์เอกสารต้องขึ้นต้นด้วย https://');
+    }
+    if (!isValidOptionalImageUrl(iconImageUrl)) throw new Error('ลิงก์รูปไอคอนงานไม่ถูกต้อง');
+
+    const { error } = await supabase
+      .from('unit_tasks')
+      .update({
+        member_id: payload.memberId || null,
+        title,
+        description: String(payload.description || '').trim(),
+        drive_url: driveUrl,
+        icon_image_url: iconImageUrl,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', id);
+    if (error) throw new Error(error.message);
+    return { data: await api.getAdminData() };
+  },
+
+  deleteUnitTask: async (id: string): Promise<{ data: AdminPortalData }> => {
+    const { error } = await supabase.from('unit_tasks').delete().eq('id', id);
     if (error) throw new Error(error.message);
     return { data: await api.getAdminData() };
   },
@@ -468,6 +1022,8 @@ export const api = {
       settings: admin.settings,
       categories: admin.categories,
       items: admin.items,
+      calendarEvents: admin.calendarEvents,
+      units: admin.units,
     };
   },
 
@@ -476,6 +1032,8 @@ export const api = {
       settings?: PortalSettings;
       categories?: Category[];
       items?: WorkItem[];
+      calendarEvents?: CalendarEvent[];
+      units?: PortalUnit[];
     };
     if (!Array.isArray(p?.categories) || !Array.isArray(p?.items)) {
       throw new Error('รูปแบบไฟล์สำรองข้อมูลไม่ถูกต้อง');
@@ -496,6 +1054,7 @@ export const api = {
         code: c.code || String(idx + 1).padStart(2, '0'),
         name: c.name,
         description: c.description || '',
+        icon_image_url: c.iconImageUrl || '',
         sort_order: c.order ?? idx + 1,
       })),
     );
@@ -511,6 +1070,8 @@ export const api = {
         drive_url: item.driveUrl,
         responsible: item.responsible || 'กลุ่มบริหารงานวิชาการ',
         icon: item.icon || 'folder',
+        icon_image_url: item.iconImageUrl || '',
+        cover_image_url: item.coverImageUrl || '',
         featured: Boolean(item.featured),
         badge: item.badge || '',
         is_published: item.isPublished !== false,
@@ -521,6 +1082,76 @@ export const api = {
       })),
     );
     if (itemError) throw new Error(itemError.message);
+
+    if (Array.isArray(p.calendarEvents) && p.calendarEvents.length > 0) {
+      const { error: evtError } = await supabase.from('calendar_events').upsert(
+        p.calendarEvents.map((evt) => ({
+          id: evt.id,
+          title: evt.title,
+          event_date: evt.eventDate,
+          end_date: evt.endDate || null,
+          time_text: evt.timeText || '',
+          location: evt.location || '',
+          description: evt.description || '',
+          link_url: evt.linkUrl || '',
+          image_url: evt.imageUrl || '',
+          color: evt.color || '#0058e0',
+          updated_at: new Date().toISOString(),
+        })),
+      );
+      if (evtError) throw new Error(evtError.message);
+    }
+
+    if (Array.isArray(p.units) && p.units.length > 0) {
+      const { error: unitError } = await supabase.from('portal_units').upsert(
+        p.units.map((u, idx) => ({
+          id: u.id,
+          unit_type: u.unitType,
+          name: u.name,
+          short_name: u.shortName || u.name,
+          description: u.description || '',
+          icon_image_url: u.iconImageUrl || '',
+          color: u.color || '#0058e0',
+          sort_order: u.order ?? idx + 1,
+          updated_at: new Date().toISOString(),
+        })),
+      );
+      if (unitError) throw new Error(unitError.message);
+
+      const members = p.units.flatMap((u) =>
+        (u.members || []).map((m, idx) => ({
+          id: m.id,
+          unit_id: u.id,
+          full_name: m.fullName,
+          position: m.position || '',
+          photo_url: m.photoUrl || '',
+          sort_order: m.order ?? idx + 1,
+          updated_at: new Date().toISOString(),
+        })),
+      );
+      if (members.length > 0) {
+        const { error: memError } = await supabase.from('unit_members').upsert(members);
+        if (memError) throw new Error(memError.message);
+      }
+
+      const tasks = p.units.flatMap((u) =>
+        (u.tasks || []).map((t, idx) => ({
+          id: t.id,
+          unit_id: u.id,
+          member_id: t.memberId || null,
+          title: t.title,
+          description: t.description || '',
+          drive_url: t.driveUrl || '',
+          icon_image_url: t.iconImageUrl || '',
+          sort_order: t.order ?? idx + 1,
+          updated_at: new Date().toISOString(),
+        })),
+      );
+      if (tasks.length > 0) {
+        const { error: taskError } = await supabase.from('unit_tasks').upsert(tasks);
+        if (taskError) throw new Error(taskError.message);
+      }
+    }
 
     return { data: await api.getAdminData() };
   },

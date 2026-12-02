@@ -128,6 +128,8 @@ export function App() {
       settings: next.settings,
       categories: next.categories,
       items: next.items.filter((i) => i.isPublished),
+      calendarEvents: next.calendarEvents,
+      units: next.units,
       updatedAt: next.updatedAt,
     });
   };

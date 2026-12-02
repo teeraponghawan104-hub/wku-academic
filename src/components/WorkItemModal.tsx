@@ -3,6 +3,7 @@ import { ExternalLink, X } from 'lucide-react';
 import type { Category, WorkItem } from '../types';
 import { analyzeDriveUrl } from '../lib/driveUtils';
 import { ACADEMIC_ICONS, WorkIcon } from '../lib/icons';
+import { ImageUploadField } from './ImageUploadField';
 
 interface WorkItemModalProps {
   open: boolean;
@@ -30,6 +31,8 @@ export function WorkItemModal({
   const [description, setDescription] = useState('');
   const [responsible, setResponsible] = useState('');
   const [icon, setIcon] = useState('book-open');
+  const [iconImageUrl, setIconImageUrl] = useState('');
+  const [coverImageUrl, setCoverImageUrl] = useState('');
   const [badge, setBadge] = useState('');
   const [featured, setFeatured] = useState(false);
   const [isPublished, setIsPublished] = useState(true);
@@ -47,6 +50,8 @@ export function WorkItemModal({
       setDescription(item.description);
       setResponsible(item.responsible);
       setIcon(item.icon || 'folder');
+      setIconImageUrl(item.iconImageUrl || '');
+      setCoverImageUrl(item.coverImageUrl || '');
       setBadge(item.badge || '');
       setFeatured(Boolean(item.featured));
       setIsPublished(item.isPublished !== false);
@@ -58,6 +63,8 @@ export function WorkItemModal({
       setDescription('');
       setResponsible('กลุ่มบริหารงานวิชาการ');
       setIcon('folder-check');
+      setIconImageUrl('');
+      setCoverImageUrl('');
       setBadge('');
       setFeatured(false);
       setIsPublished(true);
@@ -92,6 +99,8 @@ export function WorkItemModal({
           description: description.trim(),
           responsible: responsible.trim() || 'กลุ่มบริหารงานวิชาการ',
           icon,
+          iconImageUrl: iconImageUrl.trim(),
+          coverImageUrl: coverImageUrl.trim(),
           badge: badge.trim(),
           featured,
           isPublished,
@@ -114,7 +123,7 @@ export function WorkItemModal({
       aria-modal="true"
       aria-labelledby="modal-work-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#dce3ec] bg-white shadow-[0_24px_48px_-12px_rgba(8,29,71,0.3)]">
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#dce3ec] bg-white shadow-[0_24px_48px_-12px_rgba(8,29,71,0.3)]">
         {/* Header */}
         <div className="flex items-center justify-between border-b-[3px] border-[#0058e0] bg-[#0099ff] px-6 py-4 text-white">
           <h2 id="modal-work-title" className="font-display text-[20px] leading-[28px] font-bold text-white">
@@ -251,11 +260,31 @@ export function WorkItemModal({
               />
             </div>
 
-            {/* Visual Icon Grid Picker */}
+            {/* Custom Icon Image Upload (Replaces standard Lucide Icon) */}
+            <ImageUploadField
+              label="เปลี่ยนไอคอนงานเป็นรูปภาพ (ถ้าต้องการ)"
+              value={iconImageUrl}
+              onChange={setIconImageUrl}
+              folder="work-icons"
+              shape="square"
+              hint="หากอัปโหลดรูป ระบบจะแสดงรูปนี้แทนไอคอนมาตรฐานทั้งบนการ์ดงานและปุ่มเมนูลัด"
+            />
+
+            {/* Cover Photo Upload for Card Thumbnail */}
+            <ImageUploadField
+              label="รูปหน้าปกการ์ดงาน (ถ้าต้องการ)"
+              value={coverImageUrl}
+              onChange={setCoverImageUrl}
+              folder="work-covers"
+              shape="banner"
+              hint="แสดงเป็นภาพปกบนการ์ดในส่วนคลังเอกสาร (หากไม่ใส่จะใช้แถบสีของโรงเรียน)"
+            />
+
+            {/* Standard Icon Grid Picker (used when no custom icon image is set) */}
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <label className="text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
-                  ไอคอนประจำปุ่มเมนู
+                  ไอคอนมาตรฐาน {iconImageUrl ? '(จะแสดงเมื่อไม่ได้ใส่รูปไอคอนด้านบน)' : ''}
                 </label>
                 <span className="text-xs text-[#64748b]">
                   เลือกแล้ว:{' '}
@@ -328,7 +357,7 @@ export function WorkItemModal({
                     onChange={(e) => setFeatured(e.target.checked)}
                     className="h-4 w-4 accent-[#0058e0]"
                   />
-                  <span>ติดดาวเมนูสำคัญ / ใช้บ่อย</span>
+                  <span>แสดงในหมวดประชาสัมพันธ์ / งานสำคัญ</span>
                 </label>
 
                 <label className="flex cursor-pointer items-center gap-2.5 text-[14px] leading-[20px] text-[#1b1b1b]">

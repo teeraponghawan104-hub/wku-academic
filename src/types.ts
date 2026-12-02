@@ -13,6 +13,7 @@ export interface PortalSettings {
   announcementLabel: string;
   announcementText: string;
   logoUrl: string;
+  headerBannerUrl: string;
 }
 
 export interface Category {
@@ -20,6 +21,7 @@ export interface Category {
   code: string;
   name: string;
   description: string;
+  iconImageUrl: string;
   order: number;
 }
 
@@ -32,6 +34,8 @@ export interface WorkItem {
   driveUrl: string;
   responsible: string;
   icon: string;
+  iconImageUrl: string;
+  coverImageUrl: string;
   featured: boolean;
   badge: string;
   isPublished: boolean;
@@ -41,10 +45,65 @@ export interface WorkItem {
   updatedAt: string;
 }
 
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  eventDate: string;
+  endDate: string | null;
+  timeText: string;
+  location: string;
+  description: string;
+  linkUrl: string;
+  imageUrl: string;
+  color: string;
+  updatedAt: string;
+}
+
+export type UnitType = 'academic' | 'subject_group';
+
+export interface UnitTask {
+  id: string;
+  unitId: string;
+  memberId: string | null;
+  title: string;
+  description: string;
+  driveUrl: string;
+  iconImageUrl: string;
+  order: number;
+  updatedAt: string;
+}
+
+export interface UnitMember {
+  id: string;
+  unitId: string;
+  fullName: string;
+  position: string;
+  photoUrl: string;
+  order: number;
+  updatedAt: string;
+  tasks: UnitTask[];
+}
+
+export interface PortalUnit {
+  id: string;
+  unitType: UnitType;
+  name: string;
+  shortName: string;
+  description: string;
+  iconImageUrl: string;
+  color: string;
+  order: number;
+  updatedAt: string;
+  members: UnitMember[];
+  tasks: UnitTask[];
+}
+
 export interface PublicPortalData {
   settings: PortalSettings;
   categories: Category[];
   items: WorkItem[];
+  calendarEvents: CalendarEvent[];
+  units: PortalUnit[];
   updatedAt: string;
 }
 

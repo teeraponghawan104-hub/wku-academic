@@ -5,6 +5,9 @@ import { analyzeDriveUrl, formatThaiDate, matchesSearchQuery } from '../lib/driv
 import { SchoolCrest, WorkIcon } from '../lib/icons';
 import { api } from '../lib/api';
 import { WorkItemModal } from './WorkItemModal';
+import { AdminUnitsTab } from './AdminUnitsTab';
+import { AdminCalendarTab } from './AdminCalendarTab';
+import { ImageUploadField } from './ImageUploadField';
 
 interface AdminPanelProps {
   data: AdminPortalData;
@@ -14,7 +17,7 @@ interface AdminPanelProps {
   onNotify: (message: string, tone?: 'success' | 'error') => void;
 }
 
-type AdminTab = 'items' | 'categories' | 'settings';
+type AdminTab = 'items' | 'units' | 'calendar' | 'categories' | 'settings';
 
 export function AdminPanel({
   data,
@@ -33,8 +36,14 @@ export function AdminPanel({
   const [newCatName, setNewCatName] = useState('');
   const [newCatCode, setNewCatCode] = useState('');
   const [newCatDesc, setNewCatDesc] = useState('');
+  const [newCatIconUrl, setNewCatIconUrl] = useState('');
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
-  const [editCatDraft, setEditCatDraft] = useState({ code: '', name: '', description: '' });
+  const [editCatDraft, setEditCatDraft] = useState({
+    code: '',
+    name: '',
+    description: '',
+    iconImageUrl: '',
+  });
 
   const [settingsDraft, setSettingsDraft] = useState<PortalSettings>(data.settings);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -130,11 +139,13 @@ export function AdminPanel({
         code: newCatCode.trim() || String(data.categories.length + 1).padStart(2, '0'),
         name: newCatName.trim(),
         description: newCatDesc.trim(),
+        iconImageUrl: newCatIconUrl.trim(),
       });
       onDataChange(res.data);
       setNewCatName('');
       setNewCatCode('');
       setNewCatDesc('');
+      setNewCatIconUrl('');
       onNotify('เพิ่มหมวดหมู่แล้ว');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'เพิ่มหมวดหมู่ไม่สำเร็จ', 'error');
@@ -143,7 +154,12 @@ export function AdminPanel({
 
   const startEditCategory = (cat: Category) => {
     setEditingCatId(cat.id);
-    setEditCatDraft({ code: cat.code, name: cat.name, description: cat.description });
+    setEditCatDraft({
+      code: cat.code,
+      name: cat.name,
+      description: cat.description,
+      iconImageUrl: cat.iconImageUrl || '',
+    });
   };
 
   const handleSaveCategory = async (id: string) => {
@@ -288,6 +304,8 @@ export function AdminPanel({
           <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 sm:px-6">
             {[
               { id: 'items' as const, label: 'รายการลิงก์' },
+              { id: 'units' as const, label: 'กลุ่มวิชาการและ 8 กลุ่มสาระ' },
+              { id: 'calendar' as const, label: 'ปฏิทินกิจกรรม' },
               { id: 'categories' as const, label: 'หมวดหมู่งาน' },
               { id: 'settings' as const, label: 'ข้อมูลโรงเรียนและรหัสผ่าน' },
             ].map(({ id, label }) => {
@@ -471,8 +489,16 @@ export function AdminPanel({
 
                         <td className="px-4 py-4 align-top">
                           <div className="flex items-start gap-3">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#e6f2ff] text-[#0058e0]">
-                              <WorkIcon name={item.icon} className="h-4 w-4" />
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#dce3ec] bg-[#e6f2ff] text-[#0058e0]">
+                              {item.iconImageUrl ? (
+                                <img
+                                  src={item.iconImageUrl}
+                                  alt={item.title}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <WorkIcon name={item.icon} className="h-4 w-4" />
+                              )}
                             </div>
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
@@ -482,6 +508,11 @@ export function AdminPanel({
                                 {item.badge && (
                                   <span className="rounded-lg border border-[#0058e0]/30 bg-[#e6f2ff] px-2 py-0.5 text-[12px] leading-[18px] font-medium text-[#0058e0]">
                                     {item.badge}
+                                  </span>
+                                )}
+                                {item.coverImageUrl && (
+                                  <span className="rounded-lg border border-[#0f6741]/30 bg-[#ecfdf5] px-2 py-0.5 text-[11px] font-medium text-[#0f6741]">
+                                    มีรูปปก
                                   </span>
                                 )}
                               </div>
@@ -580,6 +611,24 @@ export function AdminPanel({
           </div>
         )}
 
+        {/* ================= TAB: ACADEMIC TEAM & 8 SUBJECT GROUPS ================= */}
+        {activeTab === 'units' && (
+          <AdminUnitsTab
+            data={data}
+            onDataChange={onDataChange}
+            onNotify={onNotify}
+          />
+        )}
+
+        {/* ================= TAB: CALENDAR EVENTS ================= */}
+        {activeTab === 'calendar' && (
+          <AdminCalendarTab
+            data={data}
+            onDataChange={onDataChange}
+            onNotify={onNotify}
+          />
+        )}
+
         {/* ================= TAB 2: CATEGORIES ================= */}
         {activeTab === 'categories' && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -632,6 +681,14 @@ export function AdminPanel({
                   />
                 </div>
 
+                <ImageUploadField
+                  label="รูปไอคอนหมวดหมู่ (ถ้าต้องการ)"
+                  value={newCatIconUrl}
+                  onChange={setNewCatIconUrl}
+                  folder="categories"
+                  shape="square"
+                />
+
                 <button
                   type="submit"
                   className="h-10 w-full cursor-pointer rounded-xl bg-[#0058e0] px-4 text-[14px] leading-[20px] font-medium text-white transition-colors duration-150 hover:bg-[#0044b3]"
@@ -680,6 +737,15 @@ export function AdminPanel({
                           placeholder="คำอธิบายหมวดหมู่"
                           className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none"
                         />
+                        <ImageUploadField
+                          label="รูปไอคอนหมวดหมู่ (ถ้าต้องการ)"
+                          value={editCatDraft.iconImageUrl}
+                          onChange={(nextUrl) =>
+                            setEditCatDraft((prev) => ({ ...prev, iconImageUrl: nextUrl }))
+                          }
+                          folder="categories"
+                          shape="square"
+                        />
                         <div className="flex justify-end gap-2">
                           <button
                             type="button"
@@ -699,18 +765,27 @@ export function AdminPanel({
                       </div>
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-4">
-                        <div>
-                          <p className="text-[16px] leading-[24px] font-medium text-[#1b1b1b]">
-                            {cat.code} {cat.name}
-                          </p>
-                          {cat.description && (
-                            <p className="mt-1 text-[14px] leading-[20px] text-[#64748b]">
-                              {cat.description}
-                            </p>
+                        <div className="flex items-center gap-3">
+                          {cat.iconImageUrl && (
+                            <img
+                              src={cat.iconImageUrl}
+                              alt={cat.name}
+                              className="h-11 w-11 shrink-0 rounded-xl border border-[#dce3ec] object-cover"
+                            />
                           )}
-                          <p className="mt-1 text-[14px] leading-[20px] text-[#64748b]">
-                            {count} รายการ
-                          </p>
+                          <div>
+                            <p className="text-[16px] leading-[24px] font-medium text-[#1b1b1b]">
+                              {cat.code} {cat.name}
+                            </p>
+                            {cat.description && (
+                              <p className="mt-1 text-[14px] leading-[20px] text-[#64748b]">
+                                {cat.description}
+                              </p>
+                            )}
+                            <p className="mt-1 text-[14px] leading-[20px] text-[#64748b]">
+                              {count} รายการ
+                            </p>
+                          </div>
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -842,27 +917,28 @@ export function AdminPanel({
                 </div>
               </div>
 
-              <div>
-                <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">
-                  ไฟล์/ลิงก์รูปตราโรงเรียน
-                </label>
-                <div className="flex items-center gap-4">
-                  <SchoolCrest
-                    logoUrl={settingsDraft.logoUrl}
-                    shortName={settingsDraft.schoolShortName}
-                    size={48}
-                  />
-                  <input
-                    type="text"
-                    value={settingsDraft.logoUrl}
-                    onChange={(e) =>
-                      setSettingsDraft((s) => ({ ...s, logoUrl: e.target.value }))
-                    }
-                    placeholder="/school-logo.png หรือ https://..."
-                    className="h-10 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-4 text-[16px] leading-[24px] focus:border-[#0058e0] focus:outline-none"
-                  />
-                </div>
-              </div>
+              <ImageUploadField
+                label="รูปตราโรงเรียน (โลโก้)"
+                value={settingsDraft.logoUrl}
+                onChange={(nextUrl) =>
+                  setSettingsDraft((s) => ({ ...s, logoUrl: nextUrl }))
+                }
+                folder="branding"
+                shape="square"
+                placeholder="/school-logo.png หรือ https://..."
+                hint="อัปโหลดไฟล์โลโก้พื้นหลังโปร่งใส (PNG/SVG/WebP)"
+              />
+
+              <ImageUploadField
+                label="รูปภาพพื้นหลังแถบหัวเว็บ (ถ้าต้องการ)"
+                value={settingsDraft.headerBannerUrl || ''}
+                onChange={(nextUrl) =>
+                  setSettingsDraft((s) => ({ ...s, headerBannerUrl: nextUrl }))
+                }
+                folder="branding"
+                shape="banner"
+                hint="แสดงเป็นภาพบรรยากาศโรงเรียนด้านหลังแถบหัวเว็บสีฟ้า (หากไม่ใส่จะใช้สีฟ้าล้วน)"
+              />
 
               <div>
                 <label className="mb-2 block text-[14px] leading-[20px] font-medium text-[#1b1b1b]">

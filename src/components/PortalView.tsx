@@ -1,19 +1,36 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Briefcase,
+  Calendar as CalendarIcon,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   ExternalLink,
   FileEdit,
   FolderOpen,
+  Layers,
+  MapPin,
+  Maximize2,
   Search,
   SearchX,
   ShieldCheck,
+  User,
+  Users,
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatThaiDate, matchesSearchQuery } from '../lib/driveUtils';
 import { SchoolCrest, WorkIcon } from '../lib/icons';
-import type { Category, PublicPortalData, WorkItem } from '../types';
+import type {
+  CalendarEvent,
+  Category,
+  PortalUnit,
+  PublicPortalData,
+  UnitMember,
+  UnitTask,
+  WorkItem,
+} from '../types';
 
 interface PortalViewProps {
   data: PublicPortalData;
@@ -89,20 +106,151 @@ const THAI_MONTHS = [
   'ธันวาคม',
 ];
 
+const THAI_SHORT_MONTHS = [
+  'ม.ค.',
+  'ก.พ.',
+  'มี.ค.',
+  'เม.ย.',
+  'พ.ค.',
+  'มิ.ย.',
+  'ก.ค.',
+  'ส.ค.',
+  'ก.ย.',
+  'ต.ค.',
+  'พ.ย.',
+  'ธ.ค.',
+];
+
 const THAI_WEEKDAYS = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
 
+function resolveMediaUrl(raw?: string): string {
+  const clean = (raw || '').trim();
+  if (!clean) return '';
+  if (clean.startsWith('/') && !clean.startsWith('//')) {
+    const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+    return `${base}${clean}`;
+  }
+  return clean;
+}
+
+function toIsoDate(year: number, month: number, day: number): string {
+  const mm = String(month + 1).padStart(2, '0');
+  const dd = String(day).padStart(2, '0');
+  return `${year}-${mm}-${dd}`;
+}
+
+function formatThaiIsoDate(isoDate: string, short = false): string {
+  const parts = isoDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDate;
+  const [y, m, d] = parts;
+  const monthLabel = short ? THAI_SHORT_MONTHS[m - 1] : THAI_MONTHS[m - 1];
+  return `${d} ${monthLabel || ''} ${y + 543}`;
+}
+
+function eventOverlapsDate(evt: CalendarEvent, isoDate: string): boolean {
+  const start = evt.eventDate;
+  const end = evt.endDate && evt.endDate >= start ? evt.endDate : start;
+  return isoDate >= start && isoDate <= end;
+}
+
+function TaskLinkRow({ task }: { task: UnitTask }) {
+  const iconSrc = resolveMediaUrl(task.iconImageUrl);
+  const inner = (
+    <div className="flex items-start gap-2 rounded-[6px] border border-[#eef2f7] bg-[#f8fafc] px-2.5 py-2 transition-colors group-hover:border-[#bfdbfe] group-hover:bg-[#eff6ff]">
+      {iconSrc ? (
+        <img
+          src={iconSrc}
+          alt={task.title}
+          className="mt-0.5 h-6 w-6 shrink-0 rounded-[4px] border border-[#dce3ec] bg-white object-cover"
+        />
+      ) : (
+        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] bg-[#e6f2ff] text-[#0058e0]">
+          <Briefcase className="h-3 w-3" />
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-[13px] leading-snug font-medium text-[#1b1b1b] group-hover:text-[#0058e0]">
+            {task.title}
+          </span>
+          {task.driveUrl && (
+            <ExternalLink className="h-3 w-3 shrink-0 text-[#0058e0] opacity-80" />
+          )}
+        </div>
+        {task.description && (
+          <p className="mt-0.5 text-[11.5px] leading-snug text-[#64748b]">{task.description}</p>
+        )}
+      </div>
+    </div>
+  );
+
+  if (task.driveUrl) {
+    return (
+      <a
+        href={task.driveUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="group block"
+      >
+        {inner}
+      </a>
+    );
+  }
+
+  return <div className="group">{inner}</div>;
+}
+
 export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => {
-  const { settings, categories, items, updatedAt } = data;
+  const { settings, categories, items, calendarEvents = [], units = [], updatedAt } = data;
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  // Right sidebar interactive UI states (read-only browsing)
+  const [academicOpen, setAcademicOpen] = useState(true);
+  const [subjectDropdownOpen, setSubjectDropdownOpen] = useState(true);
+  const [expandedSubjectId, setExpandedSubjectId] = useState<string | null>(null);
+  const [quickLinksOpen, setQuickLinksOpen] = useState(true);
+
+  // Detail modals (read-only)
+  const [selectedUnitModal, setSelectedUnitModal] = useState<PortalUnit | null>(null);
+  const [selectedMemberModal, setSelectedMemberModal] = useState<{
+    unitName: string;
+    member: UnitMember;
+  } | null>(null);
+  const [selectedEventModal, setSelectedEventModal] = useState<CalendarEvent | null>(null);
+
+  // Calendar state
   const today = useMemo(() => new Date(), []);
   const [calYear, setCalYear] = useState(() => today.getFullYear());
   const [calMonth, setCalMonth] = useState(() => today.getMonth());
+  const [selectedDateIso, setSelectedDateIso] = useState<string | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (selectedEventModal) {
+          setSelectedEventModal(null);
+          return;
+        }
+        if (selectedMemberModal) {
+          setSelectedMemberModal(null);
+          return;
+        }
+        if (selectedUnitModal) {
+          setSelectedUnitModal(null);
+          return;
+        }
+        if (document.activeElement === searchInputRef.current) {
+          if (searchQuery) {
+            setSearchQuery('');
+          } else {
+            searchInputRef.current?.blur();
+          }
+        }
+        return;
+      }
+
       if (
         event.key === '/' &&
         document.activeElement?.tagName !== 'INPUT' &&
@@ -110,18 +258,12 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
       ) {
         event.preventDefault();
         searchInputRef.current?.focus();
-      } else if (event.key === 'Escape' && document.activeElement === searchInputRef.current) {
-        if (searchQuery) {
-          setSearchQuery('');
-        } else {
-          searchInputRef.current?.blur();
-        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [searchQuery]);
+  }, [searchQuery, selectedEventModal, selectedMemberModal, selectedUnitModal]);
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, Category>();
@@ -133,7 +275,20 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
 
   const activeItems = useMemo(
     () => items.filter((item) => item.isPublished !== false),
-    [items]
+    [items],
+  );
+
+  const academicUnit = useMemo(
+    () => units.find((u) => u.unitType === 'academic') || null,
+    [units],
+  );
+
+  const subjectGroups = useMemo(
+    () =>
+      units
+        .filter((u) => u.unitType === 'subject_group')
+        .sort((a, b) => a.order - b.order),
+    [units],
   );
 
   const categoryCounts = useMemo(() => {
@@ -146,12 +301,12 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
 
   const totalClicks = useMemo(
     () => activeItems.reduce((sum, item) => sum + (item.clicks || 0), 0),
-    [activeItems]
+    [activeItems],
   );
 
   const featuredItems = useMemo(
     () => activeItems.filter((item) => item.featured || Boolean(item.badge)).slice(0, 6),
-    [activeItems]
+    [activeItems],
   );
 
   const isSearching = searchQuery.trim().length > 0;
@@ -170,7 +325,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
             catName,
             item.driveUrl,
           ],
-          searchQuery
+          searchQuery,
         );
       }
       if (selectedCategory !== 'all' && item.categoryId !== selectedCategory) {
@@ -180,6 +335,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
     });
   }, [activeItems, categoryMap, isSearching, searchQuery, selectedCategory]);
 
+  // Calendar calculations
   const calendarCells = useMemo(() => {
     const firstDay = new Date(calYear, calMonth, 1).getDay();
     const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
@@ -190,7 +346,38 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
     return cells;
   }, [calYear, calMonth]);
 
+  const eventsByDay = useMemo(() => {
+    const map = new Map<number, CalendarEvent[]>();
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = toIsoDate(calYear, calMonth, d);
+      const matches = calendarEvents.filter((evt) => eventOverlapsDate(evt, iso));
+      if (matches.length > 0) {
+        map.set(d, matches);
+      }
+    }
+    return map;
+  }, [calendarEvents, calYear, calMonth]);
+
+  const monthEvents = useMemo(() => {
+    const monthStart = toIsoDate(calYear, calMonth, 1);
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    const monthEnd = toIsoDate(calYear, calMonth, daysInMonth);
+    return calendarEvents.filter((evt) => {
+      const end = evt.endDate && evt.endDate >= evt.eventDate ? evt.endDate : evt.eventDate;
+      return evt.eventDate <= monthEnd && end >= monthStart;
+    });
+  }, [calendarEvents, calYear, calMonth]);
+
+  const visibleCalendarEvents = useMemo(() => {
+    if (selectedDateIso) {
+      return calendarEvents.filter((evt) => eventOverlapsDate(evt, selectedDateIso));
+    }
+    return monthEvents;
+  }, [calendarEvents, monthEvents, selectedDateIso]);
+
   const handlePrevMonth = () => {
+    setSelectedDateIso(null);
     if (calMonth === 0) {
       setCalMonth(11);
       setCalYear((y) => y - 1);
@@ -200,6 +387,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
   };
 
   const handleNextMonth = () => {
+    setSelectedDateIso(null);
     if (calMonth === 11) {
       setCalMonth(0);
       setCalYear((y) => y + 1);
@@ -226,11 +414,28 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
     .filter(Boolean)
     .join('   •   ');
 
+  const headerBannerSrc = resolveMediaUrl(settings.headerBannerUrl);
+  const academicGeneralTasks = useMemo(
+    () => (academicUnit ? academicUnit.tasks.filter((t) => !t.memberId) : []),
+    [academicUnit],
+  );
+
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#1b1b1b]">
-      {/* 1. Sky-Blue School Header Banner (#0099ff) */}
-      <header className="bg-[#0099ff] text-white">
-        <div className="mx-auto flex max-w-[1170px] items-center gap-4 px-4 py-3.5 sm:gap-5">
+      {/* 1. Sky-Blue School Header Banner (#0099ff + Optional Custom Banner Image) */}
+      <header className="relative overflow-hidden bg-[#0099ff] text-white">
+        {headerBannerSrc && (
+          <>
+            <img
+              src={headerBannerSrc}
+              alt="ภาพปกโรงเรียน"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0058e0]/88 via-[#0077cc]/75 to-[#0099ff]/65" />
+          </>
+        )}
+
+        <div className="relative mx-auto flex max-w-[1170px] items-center gap-4 px-4 py-3.5 sm:gap-5">
           <div className="hidden sm:block">
             <SchoolCrest
               logoUrl={settings.logoUrl}
@@ -249,10 +454,10 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
           </div>
 
           <div className="min-w-0 flex-1">
-            <h1 className="inline-block border-b border-white pb-1 text-[20px] leading-tight font-bold text-white sm:text-[24px]">
+            <h1 className="inline-block border-b border-white pb-1 text-[20px] leading-tight font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)] sm:text-[24px]">
               {settings.schoolName}
             </h1>
-            <p className="mt-1 text-[13px] leading-snug text-white sm:text-[14px]">
+            <p className="mt-1 text-[13px] leading-snug text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.18)] sm:text-[14px]">
               {settings.departmentName || 'กลุ่มบริหารงานวิชาการ'} •{' '}
               {settings.affiliation || 'สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาศรีสะเกษ ยโสธร'}
             </p>
@@ -299,7 +504,6 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
             </a>
           </div>
 
-          {/* Thai Flag Badge */}
           <div
             className="hidden shrink-0 items-center gap-1.5 sm:flex"
             title="ภาษาไทย (TH)"
@@ -349,8 +553,8 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                   }`}
                 >
                   <span className="flex items-center gap-2">
-                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] bg-[#0058e0] text-white">
-                      <FolderOpen className="h-3 w-3" />
+                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] bg-[#0058e0] text-white">
+                      <FolderOpen className="h-3.5 w-3.5" />
                     </span>
                     <span>งานวิชาการทั้งหมด</span>
                   </span>
@@ -361,6 +565,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                 const count = categoryCounts.get(cat.id) ?? 0;
                 const active = !isSearching && selectedCategory === cat.id;
                 const color = BANNER_COLORS[idx % BANNER_COLORS.length];
+                const catIconSrc = resolveMediaUrl(cat.iconImageUrl);
                 return (
                   <li key={cat.id}>
                     <button
@@ -374,12 +579,20 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-2">
-                        <span
-                          style={{ backgroundColor: color }}
-                          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[3px] text-[10px] font-bold text-white"
-                        >
-                          {idx + 1}
-                        </span>
+                        {catIconSrc ? (
+                          <img
+                            src={catIconSrc}
+                            alt={cat.name}
+                            className="h-6 w-6 shrink-0 rounded-[4px] border border-[#dce3ec] object-cover"
+                          />
+                        ) : (
+                          <span
+                            style={{ backgroundColor: color }}
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[10px] font-bold text-white"
+                          >
+                            {idx + 1}
+                          </span>
+                        )}
                         <span className="truncate">{cat.name}</span>
                       </span>
                       <span className="shrink-0 text-xs text-[#64748b]">({count})</span>
@@ -406,7 +619,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                   className="flex items-center justify-between rounded-[4px] px-3 py-2 text-white transition-opacity hover:opacity-90"
                 >
                   <div className="min-w-0">
-                    <div className="truncate text-[13px] font-medium leading-tight">
+                    <div className="truncate text-[13px] leading-tight font-medium">
                       {link.label}
                     </div>
                     <div className="truncate text-[11px] text-white/80">{link.sub}</div>
@@ -436,6 +649,12 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
               <div className="flex items-center justify-between py-1.5">
                 <span className="text-[#475569]">รายการเอกสาร</span>
                 <span className="font-medium text-[#003399]">{activeItems.length} รายการ</span>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-[#475569]">กิจกรรมในปฏิทิน</span>
+                <span className="font-medium text-[#003399]">
+                  {calendarEvents.length} กิจกรรม
+                </span>
               </div>
               <div className="flex items-center justify-between py-1.5">
                 <span className="text-[#475569]">เปิดใช้งานสะสม</span>
@@ -479,7 +698,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
             )}
           </div>
 
-          {/* Section A: ประชาสัมพันธ์ / งานสำคัญ (News-row list) */}
+          {/* Section A: ประชาสัมพันธ์ / งานสำคัญ */}
           {!isSearching && selectedCategory === 'all' && featuredItems.length > 0 && (
             <div>
               <div className="flex items-end justify-between border-b-2 border-[#0058e0]">
@@ -492,38 +711,49 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
               </div>
 
               <ul className="divide-y divide-dotted divide-[#b4b4b1] pt-1">
-                {featuredItems.map((item) => (
-                  <li key={`feat-${item.id}`} className="py-2.5">
-                    <a
-                      href={item.driveUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => handleOpenItem(item)}
-                      className="group flex items-start gap-2 text-[14px] leading-[24px] text-[#1b1b1b] hover:text-[#0058e0]"
-                    >
-                      <FileEdit className="mt-1 h-4 w-4 shrink-0 text-[#386188]" />
-                      <span className="flex-1">
-                        <span className="font-medium group-hover:underline">
-                          {item.title}
-                        </span>
-                        {item.description && (
-                          <span className="ml-1.5 text-[#555]">— {item.description}</span>
+                {featuredItems.map((item) => {
+                  const iconSrc = resolveMediaUrl(item.iconImageUrl);
+                  return (
+                    <li key={`feat-${item.id}`} className="py-2.5">
+                      <a
+                        href={item.driveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => handleOpenItem(item)}
+                        className="group flex items-start gap-2.5 text-[14px] leading-[24px] text-[#1b1b1b] hover:text-[#0058e0]"
+                      >
+                        {iconSrc ? (
+                          <img
+                            src={iconSrc}
+                            alt={item.title}
+                            className="mt-0.5 h-5 w-5 shrink-0 rounded-[4px] border border-[#dce3ec] object-cover"
+                          />
+                        ) : (
+                          <FileEdit className="mt-1 h-4 w-4 shrink-0 text-[#386188]" />
                         )}
-                        <span className="ml-2 inline-block rounded-[3px] bg-[#ff6600] px-1.5 py-0.5 align-middle text-[10px] leading-none font-bold text-white uppercase">
-                          {item.badge || 'UPDATE'}
+                        <span className="flex-1">
+                          <span className="font-medium group-hover:underline">
+                            {item.title}
+                          </span>
+                          {item.description && (
+                            <span className="ml-1.5 text-[#555]">— {item.description}</span>
+                          )}
+                          <span className="ml-2 inline-block rounded-[3px] bg-[#ff6600] px-1.5 py-0.5 align-middle text-[10px] leading-none font-bold text-white uppercase">
+                            {item.badge || 'UPDATE'}
+                          </span>
+                          <span className="ml-2 text-[12px] text-[#ff0000]">
+                            ( {formatThaiDate(item.updatedAt)} )
+                          </span>
                         </span>
-                        <span className="ml-2 text-[12px] text-[#ff0000]">
-                          ( {formatThaiDate(item.updatedAt)} )
-                        </span>
-                      </span>
-                    </a>
-                  </li>
-                ))}
+                      </a>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
 
-          {/* Section B: คลังเอกสารและโฟลเดอร์ส่งงานวิชาการ (2-Column Gallery Cards) */}
+          {/* Section B: คลังเอกสารและโฟลเดอร์ส่งงานวิชาการ (2-Column Cards with Optional Cover & Custom Icon Images) */}
           <div>
             <div className="flex items-end justify-between border-b-2 border-[#0058e0]">
               <h2 className="rounded-t-[5px] bg-[#0058e0] px-4 py-1.5 text-[16px] font-medium text-white">
@@ -552,6 +782,8 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                 {filteredItems.map((item, idx) => {
                   const catName = categoryMap.get(item.categoryId)?.name ?? 'งานวิชาการ';
                   const bannerColor = BANNER_COLORS[idx % BANNER_COLORS.length];
+                  const iconSrc = resolveMediaUrl(item.iconImageUrl);
+                  const coverSrc = resolveMediaUrl(item.coverImageUrl);
                   return (
                     <a
                       key={item.id}
@@ -561,27 +793,46 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                       onClick={() => handleOpenItem(item)}
                       className="group block overflow-hidden rounded-[10px] border border-transparent p-1.5 transition-colors hover:border-[#cbd5e1] hover:bg-[#f8fafc]"
                     >
-                      {/* Thumbnail Banner (matching ภาพกิจกรรม ratio) */}
+                      {/* Thumbnail Banner (Cover Photo if uploaded, or Flat Color Banner) */}
                       <div
-                        style={{ backgroundColor: bannerColor }}
-                        className="relative flex h-[104px] flex-col justify-between overflow-hidden rounded-[10px] p-3.5 text-white shadow-2xs"
+                        style={coverSrc ? undefined : { backgroundColor: bannerColor }}
+                        className="relative flex h-[112px] flex-col justify-between overflow-hidden rounded-[10px] p-3.5 text-white shadow-2xs"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="rounded-[3px] bg-white/20 px-2 py-0.5 text-[11px] font-medium">
+                        {coverSrc && (
+                          <>
+                            <img
+                              src={coverSrc}
+                              alt={item.title}
+                              className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/20" />
+                          </>
+                        )}
+
+                        <div className="relative z-10 flex items-center justify-between gap-2">
+                          <span className="rounded-[3px] bg-black/30 px-2 py-0.5 text-[11px] font-medium backdrop-blur-[1px]">
                             {item.code || `AC-${String(idx + 1).padStart(2, '0')}`}
                           </span>
-                          <span className="inline-flex items-center gap-1 rounded-[3px] bg-black/20 px-2 py-0.5 text-[11px]">
+                          <span className="inline-flex items-center gap-1 rounded-[3px] bg-black/30 px-2 py-0.5 text-[11px] backdrop-blur-[1px]">
                             <span>Google Drive</span>
                             <ExternalLink className="h-3 w-3" />
                           </span>
                         </div>
 
-                        <div className="flex items-end justify-between gap-2">
-                          <span className="line-clamp-1 text-[12px] font-medium text-white/95">
+                        <div className="relative z-10 flex items-end justify-between gap-2">
+                          <span className="line-clamp-1 text-[12px] font-medium text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]">
                             {catName}
                           </span>
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] bg-white/15 transition-transform group-hover:scale-105">
-                            <WorkIcon name={item.icon} className="h-5 w-5 text-white" />
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-white/18 backdrop-blur-[1px] transition-transform group-hover:scale-105">
+                            {iconSrc ? (
+                              <img
+                                src={iconSrc}
+                                alt={item.title}
+                                className="h-full w-full bg-white/95 object-cover"
+                              />
+                            ) : (
+                              <WorkIcon name={item.icon} className="h-5 w-5 text-white" />
+                            )}
                           </div>
                         </div>
                       </div>
@@ -628,7 +879,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
 
         {/* RIGHT SIDEBAR (3 cols) */}
         <aside className="order-2 space-y-4 lg:order-3 lg:col-span-3">
-          {/* 1. Admin Login Pill Banner (matching images/login.png) */}
+          {/* 1. Admin Login Pill Banner */}
           <button
             type="button"
             onClick={onOpenAdmin}
@@ -650,32 +901,356 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
             </span>
           </button>
 
-          {/* 2. Stacked Colorful Quick-Action Buttons (.banner-four style) */}
-          <div className="space-y-2">
-            {activeItems.map((item, idx) => {
-              const bg = BANNER_COLORS[idx % BANNER_COLORS.length];
-              return (
-                <a
-                  key={`quick-${item.id}`}
-                  href={item.driveUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => handleOpenItem(item)}
-                  style={{ backgroundColor: bg }}
-                  className="flex items-center gap-2.5 rounded-[5px] p-2.5 text-white transition-opacity hover:opacity-90"
-                >
-                  <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[4px] bg-white/15">
-                    <WorkIcon name={item.icon} className="h-5 w-5 text-white" />
+          {/* 2. BLOCK 1 (User Requested): กลุ่มบริหารงานวิชาการ (Caretakers + Photos + Individual Tasks) */}
+          {academicUnit && (
+            <section className="overflow-hidden rounded-[8px] border border-[#dce3ec] bg-white shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setAcademicOpen((prev) => !prev)}
+                style={{ backgroundColor: academicUnit.color || '#006BFF' }}
+                className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left text-white transition-opacity hover:opacity-95"
+              >
+                <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-white/18">
+                  {resolveMediaUrl(academicUnit.iconImageUrl) ? (
+                    <img
+                      src={resolveMediaUrl(academicUnit.iconImageUrl)}
+                      alt={academicUnit.name}
+                      className="h-full w-full bg-white/95 object-cover"
+                    />
+                  ) : (
+                    <Users className="h-5 w-5 text-white" />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] leading-tight font-semibold">
+                    {academicUnit.name}
                   </span>
-                  <span className="line-clamp-1 flex-1 text-[15px] leading-[22px] font-medium">
-                    {item.title}
+                  <span className="block text-[11px] text-white/85">
+                    ผู้ดูแล {academicUnit.members.length} คน • {academicUnit.tasks.length} งาน
                   </span>
-                </a>
-              );
-            })}
-          </div>
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 transition-transform ${
+                    academicOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
 
-          {/* 3. ปฏิทินกิจกรรม Thai B.E. Calendar Widget */}
+              {academicOpen && (
+                <div className="divide-y divide-[#eef2f7] p-2.5">
+                  {academicUnit.members.length > 0 ? (
+                    academicUnit.members.map((member) => {
+                      const photoSrc = resolveMediaUrl(member.photoUrl);
+                      return (
+                        <div key={member.id} className="space-y-2 py-2.5 first:pt-0.5 last:pb-0.5">
+                          <div className="flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedMemberModal({
+                                  unitName: academicUnit.name,
+                                  member,
+                                })
+                              }
+                              title="คลิกดูรายละเอียดและรูปขนาดใหญ่"
+                              className="h-14 w-14 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-[#cbd5e1] bg-[#f1f5f9] transition-opacity hover:opacity-90"
+                            >
+                              {photoSrc ? (
+                                <img
+                                  src={photoSrc}
+                                  alt={member.fullName}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center text-[#64748b]">
+                                  <User className="h-7 w-7" />
+                                </div>
+                              )}
+                            </button>
+                            <div className="min-w-0 flex-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSelectedMemberModal({
+                                    unitName: academicUnit.name,
+                                    member,
+                                  })
+                                }
+                                className="block cursor-pointer text-left text-[14px] leading-snug font-semibold text-[#1b1b1b] hover:text-[#0058e0]"
+                              >
+                                {member.fullName}
+                              </button>
+                              {member.position && (
+                                <p className="mt-0.5 text-[12px] leading-snug text-[#0058e0]">
+                                  {member.position}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {member.tasks.length > 0 && (
+                            <div className="space-y-1.5">
+                              {member.tasks.map((task) => (
+                                <TaskLinkRow key={task.id} task={task} />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <p className="py-3 text-center text-[12px] text-[#64748b]">
+                      ยังไม่มีข้อมูลผู้ดูแล (เพิ่มได้ที่หน้าผู้ดูแลระบบ)
+                    </p>
+                  )}
+
+                  {academicGeneralTasks.length > 0 && (
+                    <div className="space-y-1.5 pt-2.5">
+                      <p className="text-[11px] font-semibold tracking-wide text-[#386188]">
+                        งานส่วนกลางกลุ่มบริหารงานวิชาการ
+                      </p>
+                      {academicGeneralTasks.map((task) => (
+                        <TaskLinkRow key={task.id} task={task} />
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="pt-2 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedUnitModal(academicUnit)}
+                      className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-[#0058e0] hover:underline"
+                    >
+                      <Maximize2 className="h-3 w-3" />
+                      <span>ดูโครงสร้างทั้งหมด</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 3. BLOCK 2 (User Requested): ทั้ง 8 กลุ่มสาระการเรียนรู้ (Interactive Dropdown!) */}
+          {subjectGroups.length > 0 && (
+            <section className="overflow-hidden rounded-[8px] border border-[#dce3ec] bg-white shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setSubjectDropdownOpen((prev) => !prev)}
+                className="flex w-full cursor-pointer items-center gap-2.5 bg-[#0f6741] px-3 py-2.5 text-left text-white transition-opacity hover:opacity-95"
+              >
+                <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[4px] bg-white/18">
+                  <Layers className="h-5 w-5 text-white" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] leading-tight font-semibold">
+                    ทั้ง 8 กลุ่มสาระการเรียนรู้
+                  </span>
+                  <span className="block text-[11px] text-white/85">
+                    คลิกเลือกดูรูปบุคลากรและงานแต่ละกลุ่ม
+                  </span>
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 transition-transform ${
+                    subjectDropdownOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {subjectDropdownOpen && (
+                <div className="divide-y divide-[#eef2f7]">
+                  {subjectGroups.map((group, idx) => {
+                    const isOpen = expandedSubjectId === group.id;
+                    const groupIconSrc = resolveMediaUrl(group.iconImageUrl);
+                    return (
+                      <div key={group.id}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedSubjectId((prev) => (prev === group.id ? null : group.id))
+                          }
+                          className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-[#f8fafc] ${
+                            isOpen ? 'bg-[#f0f7ff]' : 'bg-white'
+                          }`}
+                        >
+                          {groupIconSrc ? (
+                            <img
+                              src={groupIconSrc}
+                              alt={group.shortName}
+                              className="h-7 w-7 shrink-0 rounded-[4px] border border-[#dce3ec] object-cover"
+                            />
+                          ) : (
+                            <span
+                              style={{
+                                backgroundColor:
+                                  group.color || BANNER_COLORS[idx % BANNER_COLORS.length],
+                              }}
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-[11px] font-bold text-white"
+                            >
+                              {idx + 1}
+                            </span>
+                          )}
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13.5px] font-medium text-[#1b1b1b]">
+                              {group.shortName || group.name}
+                            </span>
+                            <span className="block text-[11px] text-[#64748b]">
+                              บุคลากร {group.members.length} • งาน {group.tasks.length}
+                            </span>
+                          </span>
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-[#64748b] transition-transform ${
+                              isOpen ? 'rotate-180 text-[#0058e0]' : ''
+                            }`}
+                          />
+                        </button>
+
+                        {isOpen && (
+                          <div className="space-y-3 border-t border-[#e2e8f0] bg-[#fafcff] px-3 py-3">
+                            {/* Members in this Subject Group */}
+                            <div>
+                              <p className="mb-1.5 text-[11.5px] font-semibold text-[#386188]">
+                                บุคลากรประจำกลุ่มสาระฯ
+                              </p>
+                              {group.members.length > 0 ? (
+                                <div className="space-y-2">
+                                  {group.members.map((member) => {
+                                    const pSrc = resolveMediaUrl(member.photoUrl);
+                                    return (
+                                      <div
+                                        key={member.id}
+                                        className="flex items-center gap-2.5 rounded-lg border border-[#e2e8f0] bg-white p-2"
+                                      >
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setSelectedMemberModal({
+                                              unitName: group.name,
+                                              member,
+                                            })
+                                          }
+                                          className="h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-[#cbd5e1] bg-[#f1f5f9]"
+                                        >
+                                          {pSrc ? (
+                                            <img
+                                              src={pSrc}
+                                              alt={member.fullName}
+                                              className="h-full w-full object-cover"
+                                            />
+                                          ) : (
+                                            <div className="flex h-full w-full items-center justify-center text-[#64748b]">
+                                              <User className="h-5 w-5" />
+                                            </div>
+                                          )}
+                                        </button>
+                                        <div className="min-w-0 flex-1">
+                                          <p className="truncate text-[13px] font-semibold text-[#1b1b1b]">
+                                            {member.fullName}
+                                          </p>
+                                          {member.position && (
+                                            <p className="truncate text-[11.5px] text-[#0058e0]">
+                                              {member.position}
+                                            </p>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <p className="rounded-lg border border-dashed border-[#cbd5e1] bg-white px-2.5 py-2 text-[12px] text-[#64748b]">
+                                  ยังไม่มีรายชื่อบุคลากร (เพิ่มรูปและชื่อในหน้าแอดมิน)
+                                </p>
+                              )}
+                            </div>
+
+                            {/* Tasks of this Subject Group */}
+                            <div>
+                              <p className="mb-1.5 text-[11.5px] font-semibold text-[#386188]">
+                                งานและเอกสารของกลุ่มสาระฯ
+                              </p>
+                              {group.tasks.length > 0 ? (
+                                <div className="space-y-1.5">
+                                  {group.tasks.map((task) => (
+                                    <TaskLinkRow key={task.id} task={task} />
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="rounded-lg border border-dashed border-[#cbd5e1] bg-white px-2.5 py-2 text-[12px] text-[#64748b]">
+                                  ยังไม่มีรายการงาน (เพิ่มงานและลิงก์ในหน้าแอดมิน)
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedUnitModal(group)}
+                                className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-[#0058e0] hover:underline"
+                              >
+                                <Maximize2 className="h-3 w-3" />
+                                <span>ขยายดูเต็มหน้าจอ</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 4. Colorful Quick-Action Buttons (supporting Custom Uploaded Icons) */}
+          <section className="overflow-hidden rounded-[8px] border border-[#dce3ec] bg-white">
+            <button
+              type="button"
+              onClick={() => setQuickLinksOpen((prev) => !prev)}
+              className="flex w-full cursor-pointer items-center justify-between bg-[#386188] px-3 py-2 text-white"
+            >
+              <span className="text-[16px] font-medium">เมนูลัดงานวิชาการ</span>
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${quickLinksOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {quickLinksOpen && (
+              <div className="space-y-2 p-2.5">
+                {activeItems.map((item, idx) => {
+                  const bg = BANNER_COLORS[idx % BANNER_COLORS.length];
+                  const iconSrc = resolveMediaUrl(item.iconImageUrl);
+                  return (
+                    <a
+                      key={`quick-${item.id}`}
+                      href={item.driveUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => handleOpenItem(item)}
+                      style={{ backgroundColor: bg }}
+                      className="flex items-center gap-2.5 rounded-[5px] p-2 text-white transition-opacity hover:opacity-90"
+                    >
+                      <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-white/15">
+                        {iconSrc ? (
+                          <img
+                            src={iconSrc}
+                            alt={item.title}
+                            className="h-full w-full bg-white/95 object-cover"
+                          />
+                        ) : (
+                          <WorkIcon name={item.icon} className="h-5 w-5 text-white" />
+                        )}
+                      </span>
+                      <span className="line-clamp-1 flex-1 text-[14.5px] leading-[20px] font-medium">
+                        {item.title}
+                      </span>
+                    </a>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* 5. REAL Interactive ปฏิทินกิจกรรม Thai B.E. Calendar Widget */}
           <section className="overflow-hidden rounded-[10px] border border-[#dce3ec] bg-white">
             <h2 className="bg-[#386188] px-3 py-2 text-center text-[18px] font-medium text-white">
               ปฏิทินกิจกรรม
@@ -704,7 +1279,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                 </button>
               </div>
 
-              {/* Weekday Header (#FFF6E9) & Day Cells (#DCE4C9) */}
+              {/* Weekday Header & Clickable Event Dates */}
               <table className="w-full border-collapse text-center text-[12px]">
                 <thead>
                   <tr className="bg-[#FFF6E9] font-bold">
@@ -728,23 +1303,52 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                   {Array.from({ length: calendarCells.length / 7 }).map((_, rowIdx) => (
                     <tr key={rowIdx}>
                       {calendarCells.slice(rowIdx * 7, rowIdx * 7 + 7).map((day, colIdx) => {
+                        if (day === null) {
+                          return <td key={colIdx} className="border border-white bg-white py-1" />;
+                        }
+                        const iso = toIsoDate(calYear, calMonth, day);
+                        const dayEvents = eventsByDay.get(day) || [];
+                        const hasEvents = dayEvents.length > 0;
+                        const isSelected = selectedDateIso === iso;
                         const isToday =
-                          day !== null &&
                           day === today.getDate() &&
                           calMonth === today.getMonth() &&
                           calYear === today.getFullYear();
+
                         return (
-                          <td
-                            key={colIdx}
-                            className={`border border-white py-1 font-medium ${
-                              day === null
-                                ? 'bg-white'
-                                : isToday
-                                  ? 'bg-[#f9a8d4] font-bold text-[#1b1b1b]'
-                                  : 'bg-[#DCE4C9] text-[#1b1b1b]'
-                            }`}
-                          >
-                            {day ?? ''}
+                          <td key={colIdx} className="border border-white p-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedDateIso((prev) => (prev === iso ? null : iso))
+                              }
+                              title={
+                                hasEvents
+                                  ? dayEvents.map((e) => e.title).join(' / ')
+                                  : formatThaiIsoDate(iso)
+                              }
+                              className={`relative flex h-8 w-full cursor-pointer flex-col items-center justify-center font-medium transition-colors ${
+                                isSelected
+                                  ? 'bg-[#0058e0] font-bold text-white'
+                                  : hasEvents
+                                    ? 'bg-[#fde68a] font-bold text-[#1b1b1b] hover:bg-[#fcd34d]'
+                                    : isToday
+                                      ? 'bg-[#f9a8d4] font-bold text-[#1b1b1b]'
+                                      : 'bg-[#DCE4C9] text-[#1b1b1b] hover:bg-[#c9d6ad]'
+                              }`}
+                            >
+                              <span>{day}</span>
+                              {hasEvents && (
+                                <span
+                                  style={{
+                                    backgroundColor: isSelected
+                                      ? '#ffffff'
+                                      : dayEvents[0].color || '#0058e0',
+                                  }}
+                                  className="mt-0.5 h-1.5 w-1.5 rounded-full"
+                                />
+                              )}
+                            </button>
                           </td>
                         );
                       })}
@@ -752,6 +1356,72 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                   ))}
                 </tbody>
               </table>
+
+              {/* Event List Below Calendar */}
+              <div className="mt-3 border-t border-[#e2e8f0] pt-2.5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-semibold text-[#386188]">
+                    {selectedDateIso
+                      ? `กิจกรรมวันที่ ${formatThaiIsoDate(selectedDateIso, true)}`
+                      : `กิจกรรมเดือน${THAI_MONTHS[calMonth]} (${monthEvents.length})`}
+                  </span>
+                  {selectedDateIso && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDateIso(null)}
+                      className="cursor-pointer text-[11.5px] font-medium text-[#0058e0] hover:underline"
+                    >
+                      ดูทั้งเดือน
+                    </button>
+                  )}
+                </div>
+
+                {visibleCalendarEvents.length > 0 ? (
+                  <div className="space-y-2">
+                    {visibleCalendarEvents.map((evt) => {
+                      const imgSrc = resolveMediaUrl(evt.imageUrl);
+                      return (
+                        <button
+                          key={evt.id}
+                          type="button"
+                          onClick={() => setSelectedEventModal(evt)}
+                          className="flex w-full cursor-pointer items-start gap-2 rounded-[6px] border border-[#e2e8f0] bg-[#f8fafc] p-2 text-left transition-colors hover:border-[#0058e0] hover:bg-[#eff6ff]"
+                        >
+                          <span
+                            style={{ backgroundColor: evt.color || '#0058e0' }}
+                            className="mt-0.5 w-1 self-stretch rounded-full"
+                          />
+                          {imgSrc && (
+                            <img
+                              src={imgSrc}
+                              alt={evt.title}
+                              className="h-10 w-10 shrink-0 rounded-[4px] object-cover"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[11px] font-semibold text-[#ff0000]">
+                              {formatThaiIsoDate(evt.eventDate, true)}
+                              {evt.endDate && evt.endDate !== evt.eventDate
+                                ? ` – ${formatThaiIsoDate(evt.endDate, true)}`
+                                : ''}
+                            </p>
+                            <p className="line-clamp-2 text-[12.5px] leading-snug font-medium text-[#1b1b1b]">
+                              {evt.title}
+                            </p>
+                            {evt.timeText && (
+                              <p className="mt-0.5 text-[11px] text-[#64748b]">{evt.timeText}</p>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="py-2 text-center text-[12px] text-[#64748b]">
+                    ไม่มีกิจกรรมใน{selectedDateIso ? 'วันที่เลือก' : 'เดือนนี้'}
+                  </p>
+                )}
+              </div>
             </div>
           </section>
         </aside>
@@ -787,6 +1457,277 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
           </div>
         </div>
       </footer>
+
+      {/* Read-Only Modal: Unit Detail (Academic Affairs or Subject Group) */}
+      {selectedUnitModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedUnitModal(null);
+          }}
+        >
+          <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#dce3ec] bg-white shadow-2xl">
+            <div
+              style={{ backgroundColor: selectedUnitModal.color || '#0058e0' }}
+              className="flex items-center justify-between gap-3 px-5 py-4 text-white"
+            >
+              <div className="flex items-center gap-3">
+                {resolveMediaUrl(selectedUnitModal.iconImageUrl) && (
+                  <img
+                    src={resolveMediaUrl(selectedUnitModal.iconImageUrl)}
+                    alt={selectedUnitModal.name}
+                    className="h-10 w-10 rounded-lg bg-white/95 object-cover"
+                  />
+                )}
+                <div>
+                  <h3 className="text-[18px] font-bold">{selectedUnitModal.name}</h3>
+                  {selectedUnitModal.description && (
+                    <p className="text-[12.5px] text-white/90">{selectedUnitModal.description}</p>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedUnitModal(null)}
+                aria-label="ปิดหน้าต่าง"
+                className="cursor-pointer rounded-lg p-1.5 text-white hover:bg-white/20"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto p-5">
+              <div>
+                <h4 className="mb-3 text-[15px] font-semibold text-[#0058e0]">
+                  บุคลากร / ผู้ดูแล ({selectedUnitModal.members.length} คน)
+                </h4>
+                {selectedUnitModal.members.length > 0 ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {selectedUnitModal.members.map((member) => {
+                      const pSrc = resolveMediaUrl(member.photoUrl);
+                      return (
+                        <div
+                          key={member.id}
+                          className="rounded-xl border border-[#dce3ec] bg-[#f8fafc] p-3"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-[#cbd5e1] bg-white">
+                              {pSrc ? (
+                                <img
+                                  src={pSrc}
+                                  alt={member.fullName}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center text-[#94a3b8]">
+                                  <User className="h-8 w-8" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[14.5px] font-semibold text-[#1b1b1b]">
+                                {member.fullName}
+                              </p>
+                              {member.position && (
+                                <p className="mt-0.5 text-[12.5px] text-[#0058e0]">
+                                  {member.position}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          {member.tasks.length > 0 && (
+                            <div className="mt-2.5 space-y-1.5 border-t border-[#e2e8f0] pt-2.5">
+                              {member.tasks.map((task) => (
+                                <TaskLinkRow key={task.id} task={task} />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-[13px] text-[#64748b]">ยังไม่มีรายชื่อบุคลากรในกลุ่มนี้</p>
+                )}
+              </div>
+
+              <div>
+                <h4 className="mb-3 text-[15px] font-semibold text-[#0058e0]">
+                  งานและเอกสารทั้งหมดในกลุ่มนี้ ({selectedUnitModal.tasks.length} งาน)
+                </h4>
+                {selectedUnitModal.tasks.length > 0 ? (
+                  <div className="space-y-2">
+                    {selectedUnitModal.tasks.map((task) => (
+                      <TaskLinkRow key={task.id} task={task} />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[13px] text-[#64748b]">ยังไม่มีรายการงานในกลุ่มนี้</p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Read-Only Modal: Single Member Detail */}
+      {selectedMemberModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedMemberModal(null);
+          }}
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#dce3ec] bg-white shadow-2xl">
+            <div className="flex items-center justify-between bg-[#0058e0] px-5 py-3.5 text-white">
+              <span className="text-[15px] font-semibold">{selectedMemberModal.unitName}</span>
+              <button
+                type="button"
+                onClick={() => setSelectedMemberModal(null)}
+                aria-label="ปิดหน้าต่าง"
+                className="cursor-pointer rounded-lg p-1 text-white hover:bg-white/20"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-4 p-5">
+              <div className="flex flex-col items-center text-center">
+                <div className="h-32 w-32 overflow-hidden rounded-2xl border-2 border-[#0099ff] bg-[#f1f5f9] shadow-sm">
+                  {resolveMediaUrl(selectedMemberModal.member.photoUrl) ? (
+                    <img
+                      src={resolveMediaUrl(selectedMemberModal.member.photoUrl)}
+                      alt={selectedMemberModal.member.fullName}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-[#94a3b8]">
+                      <User className="h-14 w-14" />
+                    </div>
+                  )}
+                </div>
+                <h3 className="mt-3 text-[18px] font-bold text-[#1b1b1b]">
+                  {selectedMemberModal.member.fullName}
+                </h3>
+                {selectedMemberModal.member.position && (
+                  <p className="mt-0.5 text-[13.5px] font-medium text-[#0058e0]">
+                    {selectedMemberModal.member.position}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <h4 className="mb-2 text-[13.5px] font-semibold text-[#386188]">
+                  หน้าที่และงานที่รับผิดชอบ ({selectedMemberModal.member.tasks.length})
+                </h4>
+                {selectedMemberModal.member.tasks.length > 0 ? (
+                  <div className="space-y-2">
+                    {selectedMemberModal.member.tasks.map((task) => (
+                      <TaskLinkRow key={task.id} task={task} />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[13px] text-[#64748b]">ยังไม่มีรายการงานที่ระบุไว้</p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Read-Only Modal: Calendar Event Detail */}
+      {selectedEventModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedEventModal(null);
+          }}
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#dce3ec] bg-white shadow-2xl">
+            <div
+              style={{ backgroundColor: selectedEventModal.color || '#0058e0' }}
+              className="flex items-center justify-between gap-2 px-5 py-3.5 text-white"
+            >
+              <div className="flex items-center gap-2">
+                <CalendarIcon className="h-4 w-4" />
+                <span className="text-[15px] font-semibold">รายละเอียดกิจกรรม</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedEventModal(null)}
+                aria-label="ปิดหน้าต่าง"
+                className="cursor-pointer rounded-lg p-1 text-white hover:bg-white/20"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {resolveMediaUrl(selectedEventModal.imageUrl) && (
+              <div className="max-h-56 w-full overflow-hidden bg-[#f1f5f9]">
+                <img
+                  src={resolveMediaUrl(selectedEventModal.imageUrl)}
+                  alt={selectedEventModal.title}
+                  className="h-full max-h-56 w-full object-cover"
+                />
+              </div>
+            )}
+
+            <div className="space-y-3 p-5">
+              <h3 className="text-[17px] leading-snug font-bold text-[#1b1b1b]">
+                {selectedEventModal.title}
+              </h3>
+
+              <div className="space-y-1.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] text-[#334155]">
+                <div className="flex items-center gap-2">
+                  <CalendarIcon className="h-4 w-4 shrink-0 text-[#0058e0]" />
+                  <span>
+                    {formatThaiIsoDate(selectedEventModal.eventDate)}
+                    {selectedEventModal.endDate &&
+                    selectedEventModal.endDate !== selectedEventModal.eventDate
+                      ? ` ถึง ${formatThaiIsoDate(selectedEventModal.endDate)}`
+                      : ''}
+                  </span>
+                </div>
+                {selectedEventModal.timeText && (
+                  <div className="flex items-center gap-2">
+                    <Clock className="h-4 w-4 shrink-0 text-[#0058e0]" />
+                    <span>{selectedEventModal.timeText}</span>
+                  </div>
+                )}
+                {selectedEventModal.location && (
+                  <div className="flex items-center gap-2">
+                    <MapPin className="h-4 w-4 shrink-0 text-[#0058e0]" />
+                    <span>{selectedEventModal.location}</span>
+                  </div>
+                )}
+              </div>
+
+              {selectedEventModal.description && (
+                <p className="text-[13.5px] leading-relaxed text-[#475569]">
+                  {selectedEventModal.description}
+                </p>
+              )}
+
+              {selectedEventModal.linkUrl && (
+                <a
+                  href={selectedEventModal.linkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#0058e0] px-4 text-[14px] font-medium text-white hover:bg-[#0044b3]"
+                >
+                  <span>เปิดเอกสาร / รายละเอียดเพิ่มเติม</span>
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
