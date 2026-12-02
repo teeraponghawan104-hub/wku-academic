@@ -161,7 +161,7 @@ function TaskLinkRow({ task }: { task: UnitTask }) {
         <img
           src={iconSrc}
           alt={task.title}
-          className="mt-0.5 h-6 w-6 shrink-0 rounded-[4px] border border-[#dce3ec] bg-white object-cover"
+          className="mt-0.5 h-6 w-6 shrink-0 object-contain"
         />
       ) : (
         <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] bg-[#e6f2ff] text-[#0058e0]">
@@ -593,7 +593,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                           <img
                             src={catIconSrc}
                             alt={cat.name}
-                            className="h-6 w-6 shrink-0 rounded-[4px] border border-[#dce3ec] object-cover"
+                            className="h-6 w-6 shrink-0 object-contain"
                           />
                         ) : (
                           <span
@@ -740,7 +740,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                           <img
                             src={iconSrc}
                             alt={item.title}
-                            className="mt-0.5 h-5 w-5 shrink-0 rounded-[4px] border border-[#dce3ec] object-cover"
+                            className="mt-0.5 h-5 w-5 shrink-0 object-contain"
                           />
                         ) : (
                           <FileEdit className="mt-1 h-4 w-4 shrink-0 text-[#386188]" />
@@ -837,17 +837,17 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                           <span className="line-clamp-1 text-[12px] font-medium text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]">
                             {catName}
                           </span>
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-white/18 backdrop-blur-[1px] transition-transform group-hover:scale-105">
-                            {iconSrc ? (
-                              <img
-                                src={iconSrc}
-                                alt={item.title}
-                                className="h-full w-full bg-white/95 object-cover"
-                              />
-                            ) : (
+                          {iconSrc ? (
+                            <img
+                              src={iconSrc}
+                              alt={item.title}
+                              className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)] transition-transform group-hover:scale-105"
+                            />
+                          ) : (
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-white/18 backdrop-blur-[1px] transition-transform group-hover:scale-105">
                               <WorkIcon name={item.icon} className="h-5 w-5 text-white" />
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -924,17 +924,17 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                 style={{ backgroundColor: academicUnit.color || '#006BFF' }}
                 className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left text-white transition-opacity hover:opacity-95"
               >
-                <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-white/18">
-                  {resolveMediaUrl(academicUnit.iconImageUrl) ? (
-                    <img
-                      src={resolveMediaUrl(academicUnit.iconImageUrl)}
-                      alt={academicUnit.name}
-                      className="h-full w-full bg-white/95 object-cover"
-                    />
-                  ) : (
+                {resolveMediaUrl(academicUnit.iconImageUrl) ? (
+                  <img
+                    src={resolveMediaUrl(academicUnit.iconImageUrl)}
+                    alt={academicUnit.name}
+                    className="h-10 w-10 shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)]"
+                  />
+                ) : (
+                  <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-white/18">
                     <Users className="h-5 w-5 text-white" />
-                  )}
-                </span>
+                  </span>
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] leading-tight font-semibold">
                     {academicUnit.name}
@@ -1090,7 +1090,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                             <img
                               src={groupIconSrc}
                               alt={group.shortName}
-                              className="h-7 w-7 shrink-0 rounded-[4px] border border-[#dce3ec] object-cover"
+                              className="h-7 w-7 shrink-0 object-contain"
                             />
                           ) : (
                             <span
@@ -1243,17 +1243,17 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                       style={{ backgroundColor: bg }}
                       className="flex items-center gap-2.5 rounded-[5px] p-2 text-white transition-opacity hover:opacity-90"
                     >
-                      <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-white/15">
-                        {iconSrc ? (
-                          <img
-                            src={iconSrc}
-                            alt={item.title}
-                            className="h-full w-full bg-white/95 object-cover"
-                          />
-                        ) : (
+                      {iconSrc ? (
+                        <img
+                          src={iconSrc}
+                          alt={item.title}
+                          className="h-[34px] w-[34px] shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)]"
+                        />
+                      ) : (
+                        <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-white/15">
                           <WorkIcon name={item.icon} className="h-5 w-5 text-white" />
-                        )}
-                      </span>
+                        </span>
+                      )}
                       <span className="line-clamp-1 flex-1 text-[14.5px] leading-[20px] font-medium">
                         {item.title}
                       </span>
@@ -1492,7 +1492,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                   <img
                     src={resolveMediaUrl(selectedUnitModal.iconImageUrl)}
                     alt={selectedUnitModal.name}
-                    className="h-10 w-10 rounded-lg bg-white/95 object-cover"
+                    className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)]"
                   />
                 )}
                 <div>

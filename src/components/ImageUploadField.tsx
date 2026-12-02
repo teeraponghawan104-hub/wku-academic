@@ -73,7 +73,7 @@ export function ImageUploadField({
             <img
               src={previewUrl}
               alt={label}
-              className="h-full w-full object-cover"
+              className={`h-full w-full ${shape === 'square' ? 'object-contain p-1' : 'object-cover'}`}
             />
           ) : (
             <ImageIcon className="h-6 w-6 text-[#94a3b8]" />
