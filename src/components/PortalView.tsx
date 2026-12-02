@@ -943,7 +943,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
 
         {/* RIGHT SIDEBAR (3 cols) */}
         <aside className="order-2 space-y-4 lg:order-3 lg:col-span-3">
-          {/* 1. Admin Login Pill Banner */}
+          {/* 1. Login Pill Banner (Teachers & Admin) */}
           <button
             type="button"
             onClick={onOpenAdmin}
@@ -952,10 +952,10 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
             <PortalIcon variant="admin-login" className="h-12 w-12" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[16px] leading-tight font-bold text-[#1b1b1b]">
-                เข้าสู่ระบบผู้ดูแล
+                เข้าสู่ระบบ
               </span>
               <span className="block truncate text-[12px] text-[#64748b]">
-                Admin Login
+                สำหรับครู และ ผู้ดูแลระบบ
               </span>
             </span>
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#0058e0] text-white">
@@ -1475,7 +1475,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
               onClick={onOpenAdmin}
               className="cursor-pointer hover:text-white hover:underline"
             >
-              เข้าสู่ระบบผู้ดูแล
+              เข้าสู่ระบบ (ครู / ผู้ดูแลระบบ)
             </button>
           </div>
         </div>

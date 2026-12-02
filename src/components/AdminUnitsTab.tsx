@@ -1,15 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Briefcase,
+  Check,
+  Copy,
+  Dices,
   ExternalLink,
+  KeyRound,
   Layers,
   Pencil,
   Plus,
   Settings2,
+  ShieldCheck,
+  ShieldOff,
   Trash2,
   User,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import type { AdminPortalData, PortalUnit, UnitMember, UnitTask } from '../types';
 import { api } from '../lib/api';
@@ -36,6 +43,23 @@ const COLOR_PRESETS = [
   '#c72f00',
 ];
 
+function generateSixDigitPin(): string {
+  const bytes = new Uint32Array(1);
+  crypto.getRandomValues(bytes);
+  return String(100000 + (bytes[0] % 900000));
+}
+
+function getSharePortalUrl(): string {
+  if (
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+  ) {
+    return `${window.location.origin}/`;
+  }
+  return 'https://wku-academic.vercel.app/';
+}
+
 export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabProps) {
   const academicUnit = useMemo(
     () => data.units.find((u) => u.unitType === 'academic') || null,
@@ -49,8 +73,18 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
     [data.units],
   );
 
+  const summary = useMemo(() => {
+    const allMembers = data.units.flatMap((u) => u.members);
+    return {
+      totalMembers: allMembers.length,
+      activeLogins: allMembers.filter((m) => m.hasLogin).length,
+      subjectMembers: subjectGroups.reduce((sum, g) => sum + g.members.length, 0),
+    };
+  }, [data.units, subjectGroups]);
+
   const [section, setSection] = useState<'academic' | 'subjects'>('academic');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
+  const [innerView, setInnerView] = useState<'members' | 'tasks'>('members');
 
   useEffect(() => {
     if (!selectedSubjectId && subjectGroups.length > 0) {
@@ -72,14 +106,16 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
   const [unitColor, setUnitColor] = useState('#006BFF');
   const [savingUnit, setSavingUnit] = useState(false);
 
-  // Member form state
+  // Member collapsible form state
+  const [showMemberForm, setShowMemberForm] = useState(false);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [memberName, setMemberName] = useState('');
   const [memberPosition, setMemberPosition] = useState('');
   const [memberPhotoUrl, setMemberPhotoUrl] = useState('');
   const [savingMember, setSavingMember] = useState(false);
 
-  // Task form state
+  // Task collapsible form state
+  const [showTaskForm, setShowTaskForm] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [taskMemberId, setTaskMemberId] = useState<string>('');
   const [taskTitle, setTaskTitle] = useState('');
@@ -88,13 +124,25 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
   const [taskIconUrl, setTaskIconUrl] = useState('');
   const [savingTask, setSavingTask] = useState(false);
 
-  // Reset inline edit states when switching units
+  // Teacher PIN Modal state
+  const [pinModalMember, setPinModalMember] = useState<UnitMember | null>(null);
+  const [pinInput, setPinInput] = useState('');
+  const [savingPin, setSavingPin] = useState(false);
+  const [disablingPin, setDisablingPin] = useState(false);
+  const [savedPinResult, setSavedPinResult] = useState<{ fullName: string; pin: string } | null>(
+    null,
+  );
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  // Reset inline forms when switching unit
   useEffect(() => {
     setEditingUnitMeta(false);
+    setShowMemberForm(false);
     setEditingMemberId(null);
     setMemberName('');
     setMemberPosition('');
     setMemberPhotoUrl('');
+    setShowTaskForm(false);
     setEditingTaskId(null);
     setTaskTitle('');
     setTaskDesc('');
@@ -137,14 +185,24 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
     }
   };
 
+  const openNewMemberForm = () => {
+    setEditingMemberId(null);
+    setMemberName('');
+    setMemberPosition('');
+    setMemberPhotoUrl('');
+    setShowMemberForm(true);
+  };
+
   const handleEditMember = (member: UnitMember) => {
     setEditingMemberId(member.id);
     setMemberName(member.fullName);
     setMemberPosition(member.position);
     setMemberPhotoUrl(member.photoUrl);
+    setShowMemberForm(true);
   };
 
-  const resetMemberForm = () => {
+  const closeMemberForm = () => {
+    setShowMemberForm(false);
     setEditingMemberId(null);
     setMemberName('');
     setMemberPosition('');
@@ -169,7 +227,7 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
             photoUrl: memberPhotoUrl,
           });
       onDataChange(res.data);
-      resetMemberForm();
+      closeMemberForm();
       onNotify(editingMemberId ? 'แก้ไขข้อมูลบุคลากรแล้ว' : 'เพิ่มบุคลากรเรียบร้อยแล้ว');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'บันทึกบุคลากรไม่สำเร็จ', 'error');
@@ -183,11 +241,23 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
     try {
       const res = await api.deleteUnitMember(member.id);
       onDataChange(res.data);
-      if (editingMemberId === member.id) resetMemberForm();
+      if (editingMemberId === member.id) closeMemberForm();
       onNotify('ลบบุคลากรเรียบร้อยแล้ว');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'ลบไม่สำเร็จ', 'error');
     }
+  };
+
+  const openNewTaskForm = () => {
+    setEditingTaskId(null);
+    setTaskTitle('');
+    setTaskDesc('');
+    setTaskDriveUrl('');
+    setTaskIconUrl('');
+    setTaskMemberId(
+      section === 'academic' && activeUnit?.members[0]?.id ? activeUnit.members[0].id : '',
+    );
+    setShowTaskForm(true);
   };
 
   const handleEditTask = (task: UnitTask) => {
@@ -197,9 +267,11 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
     setTaskDesc(task.description);
     setTaskDriveUrl(task.driveUrl);
     setTaskIconUrl(task.iconImageUrl);
+    setShowTaskForm(true);
   };
 
-  const resetTaskForm = () => {
+  const closeTaskForm = () => {
+    setShowTaskForm(false);
     setEditingTaskId(null);
     setTaskTitle('');
     setTaskDesc('');
@@ -229,7 +301,7 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
             iconImageUrl: taskIconUrl,
           });
       onDataChange(res.data);
-      resetTaskForm();
+      closeTaskForm();
       onNotify(editingTaskId ? 'แก้ไขรายการงานแล้ว' : 'เพิ่มรายการงานเรียบร้อยแล้ว');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'บันทึกรายการงานไม่สำเร็จ', 'error');
@@ -243,10 +315,96 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
     try {
       const res = await api.deleteUnitTask(task.id);
       onDataChange(res.data);
-      if (editingTaskId === task.id) resetTaskForm();
+      if (editingTaskId === task.id) closeTaskForm();
       onNotify('ลบรายการงานเรียบร้อยแล้ว');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'ลบไม่สำเร็จ', 'error');
+    }
+  };
+
+  // Teacher PIN modal handlers
+  const openPinModal = (member: UnitMember) => {
+    setPinModalMember(member);
+    setPinInput('');
+    setSavedPinResult(null);
+    setCopiedInvite(false);
+  };
+
+  const closePinModal = () => {
+    setPinModalMember(null);
+    setPinInput('');
+    setSavedPinResult(null);
+    setCopiedInvite(false);
+  };
+
+  const handleSaveTeacherPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pinModalMember) return;
+    const cleanPin = pinInput.trim();
+    if (cleanPin.length < 4 || cleanPin.length > 24) {
+      onNotify('รหัสผ่านครูต้องมี 4–24 ตัวอักษร', 'error');
+      return;
+    }
+    setSavingPin(true);
+    try {
+      const res = await api.setTeacherPin(pinModalMember.id, cleanPin);
+      onDataChange(res.data);
+      // Sync modal member status
+      const updatedMember = res.data.units
+        .flatMap((u) => u.members)
+        .find((m) => m.id === pinModalMember.id);
+      if (updatedMember) setPinModalMember(updatedMember);
+      setSavedPinResult({ fullName: pinModalMember.fullName, pin: cleanPin });
+      setCopiedInvite(false);
+      onNotify(`ตั้งรหัสผ่านให้ ${pinModalMember.fullName} เรียบร้อยแล้ว`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'ตั้งรหัสผ่านครูไม่สำเร็จ', 'error');
+    } finally {
+      setSavingPin(false);
+    }
+  };
+
+  const handleDisableTeacherPin = async () => {
+    if (!pinModalMember) return;
+    if (
+      !window.confirm(
+        `ต้องการปิดสิทธิ์เข้าสู่ระบบของ “${pinModalMember.fullName}” ใช่หรือไม่? (ข้อมูลงานและรายชื่อยังคงอยู่ครบถ้วน)`,
+      )
+    ) {
+      return;
+    }
+    setDisablingPin(true);
+    try {
+      const res = await api.disableTeacherLogin(pinModalMember.id);
+      onDataChange(res.data);
+      closePinModal();
+      onNotify(`ปิดรหัสครูของ ${pinModalMember.fullName} แล้ว`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'ปิดสิทธิ์เข้าสู่ระบบไม่สำเร็จ', 'error');
+    } finally {
+      setDisablingPin(false);
+    }
+  };
+
+  const buildLineInviteText = (fullName: string, pin: string) =>
+    [
+      `ระบบงานวิชาการ ${data.settings.schoolName}`,
+      `ลิงก์เข้าใช้งาน: ${getSharePortalUrl()}`,
+      `1. กดปุ่ม “เข้าสู่ระบบ” → แท็บ “สำหรับครู”`,
+      `2. เลือกชื่อ: ${fullName}`,
+      `3. รหัสผ่าน (PIN): ${pin}`,
+      `(เข้าสู่ระบบแล้วสามารถเพิ่มงาน แก้ไขรูป และเปลี่ยนรหัสผ่านเองได้ครับ)`,
+    ].join('\n');
+
+  const handleCopyInvite = async () => {
+    if (!savedPinResult) return;
+    const text = buildLineInviteText(savedPinResult.fullName, savedPinResult.pin);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedInvite(true);
+      onNotify('คัดลอกข้อความสำหรับส่ง LINE แล้ว');
+    } catch {
+      onNotify('ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาลากคลุมคัดลอกจากกล่องข้อความ', 'error');
     }
   };
 
@@ -259,7 +417,27 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
   }, [activeUnit]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Compact Top Summary & Teacher Portal Tip */}
+      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#dce3ec] bg-white p-4 sm:flex-row sm:items-center">
+        <div>
+          <p className="text-[15px] font-semibold text-[#1b1b1b]">
+            จัดการรายชื่อบุคลากรและออกรหัสเข้าสู่ระบบให้ครู
+          </p>
+          <p className="mt-0.5 text-[13px] text-[#64748b]">
+            เมื่อกด “ตั้งรหัสครู” ให้แต่ละคนแล้ว คุณครูจะเข้าสู่ระบบในแท็บ “สำหรับครู” เพื่อเพิ่มงานและอัปเดตรูปของตนเองได้ทันที
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 text-[13px]">
+          <span className="rounded-xl border border-[#dce3ec] bg-[#f8fafc] px-3 py-1.5 font-medium text-[#1b1b1b]">
+            บุคลากร {summary.totalMembers} คน
+          </span>
+          <span className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-1.5 font-semibold text-[#047857]">
+            เปิดรหัสครูแล้ว {summary.activeLogins} คน
+          </span>
+        </div>
+      </div>
+
       {/* Sub-Section Switcher: 1) กลุ่มบริหารงานวิชาการ | 2) ทั้ง 8 กลุ่มสาระ */}
       <div className="flex flex-wrap gap-2">
         <button
@@ -272,7 +450,16 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
           }`}
         >
           <Users className="h-4 w-4" />
-          <span>1. กลุ่มบริหารงานวิชาการ (คนดูแลและงาน)</span>
+          <span>กลุ่มบริหารงานวิชาการ</span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${
+              section === 'academic'
+                ? 'bg-white/20 text-white'
+                : 'bg-[#f1f5f9] text-[#475569]'
+            }`}
+          >
+            {academicUnit?.members.length ?? 0} คน
+          </span>
         </button>
 
         <button
@@ -285,14 +472,23 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
           }`}
         >
           <Layers className="h-4 w-4" />
-          <span>2. ทั้ง 8 กลุ่มสาระการเรียนรู้ (Dropdown)</span>
+          <span>ทั้ง 8 กลุ่มสาระการเรียนรู้</span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${
+              section === 'subjects'
+                ? 'bg-white/20 text-white'
+                : 'bg-[#f1f5f9] text-[#475569]'
+            }`}
+          >
+            {summary.subjectMembers} คน
+          </span>
         </button>
       </div>
 
       {/* 8 Subject Groups Selector Pills */}
       {section === 'subjects' && (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {subjectGroups.map((group, idx) => {
+          {subjectGroups.map((group) => {
             const active = activeUnit?.id === group.id;
             return (
               <button
@@ -328,22 +524,22 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
         </div>
       )}
 
-      {/* Active Unit Workspace */}
+      {/* Active Unit Clean Workspace */}
       {activeUnit && (
-        <div className="space-y-6">
-          {/* Active Unit Header Bar */}
-          <div className="flex flex-col justify-between gap-3 rounded-xl border border-[#dce3ec] bg-white p-4 sm:flex-row sm:items-center">
+        <div className="overflow-hidden rounded-2xl border border-[#dce3ec] bg-white shadow-2xs">
+          {/* Unit Header Bar */}
+          <div className="flex flex-col justify-between gap-3 border-b border-[#E6EDF7] p-4 sm:flex-row sm:items-center">
             <div className="flex items-center gap-3">
               {activeUnit.iconImageUrl ? (
                 <img
                   src={activeUnit.iconImageUrl}
                   alt={activeUnit.name}
-                  className="h-11 w-11 rounded-xl border border-[#cbd5e1] object-cover"
+                  className="h-11 w-11 shrink-0 object-contain"
                 />
               ) : (
                 <div
                   style={{ backgroundColor: activeUnit.color || '#0058e0' }}
-                  className="flex h-11 w-11 items-center justify-center rounded-xl text-white"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white"
                 >
                   {section === 'academic' ? (
                     <Users className="h-5 w-5" />
@@ -366,15 +562,15 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] font-medium text-[#1b1b1b] hover:bg-[#f8fafc]"
             >
               <Settings2 className="h-4 w-4" />
-              <span>{editingUnitMeta ? 'ปิดการตั้งค่ากลุ่ม' : 'แก้ไขชื่อ / สี / รูปไอคอนกลุ่ม'}</span>
+              <span>{editingUnitMeta ? 'ปิดตั้งค่ากลุ่ม' : 'ตั้งค่าชื่อ / สี / ไอคอนกลุ่ม'}</span>
             </button>
           </div>
 
-          {/* Optional Unit Metadata Editor */}
+          {/* Collapsible Unit Metadata Editor */}
           {editingUnitMeta && (
             <form
               onSubmit={handleSaveUnitMeta}
-              className="space-y-4 rounded-xl border border-[#0058e0]/30 bg-white p-5"
+              className="space-y-4 border-b border-[#E6EDF7] bg-[#f8fafc] p-5"
             >
               <h3 className="text-[15px] font-semibold text-[#0058e0]">
                 ตั้งค่าชื่อกลุ่ม สี และรูปไอคอน
@@ -463,155 +659,440 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
             </form>
           )}
 
-          {/* Two-Column Manager: LEFT = People/Photos, RIGHT = Tasks/Work Links */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* LEFT: Members (People & Photos) */}
-            <div className="space-y-4 lg:col-span-6">
-              <form
-                onSubmit={handleSaveMember}
-                className="space-y-4 rounded-xl border border-[#dce3ec] bg-white p-5"
+          {/* Clean Inner Sub-Tabs: Members & Teacher PINs | Unit Tasks */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6EDF7] bg-[#f8fafc] px-4 py-2.5">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setInnerView('members')}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13.5px] font-semibold transition-colors ${
+                  innerView === 'members'
+                    ? 'bg-white text-[#0058e0] shadow-2xs ring-1 ring-[#dce3ec]'
+                    : 'text-[#64748b] hover:text-[#1b1b1b]'
+                }`}
               >
-                <div className="flex items-center justify-between border-b border-[#E6EDF7] pb-2">
-                  <h3 className="flex items-center gap-2 text-[15.5px] font-semibold text-[#1b1b1b]">
-                    <UserPlus className="h-4 w-4 text-[#0058e0]" />
-                    <span>
-                      {editingMemberId
-                        ? 'แก้ไขข้อมูลบุคลากร / คนดูแล'
-                        : section === 'academic'
-                          ? 'เพิ่มคนดูแลกลุ่มบริหารงานวิชาการ'
-                          : `เพิ่มบุคลากรใน${activeUnit.shortName}`}
-                    </span>
-                  </h3>
-                  {editingMemberId && (
+                <Users className="h-4 w-4" />
+                <span>บุคลากรและรหัสครู ({activeUnit.members.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInnerView('tasks')}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13.5px] font-semibold transition-colors ${
+                  innerView === 'tasks'
+                    ? 'bg-white text-[#0058e0] shadow-2xs ring-1 ring-[#dce3ec]'
+                    : 'text-[#64748b] hover:text-[#1b1b1b]'
+                }`}
+              >
+                <Briefcase className="h-4 w-4" />
+                <span>รายการงานทั้งหมด ({activeUnit.tasks.length})</span>
+              </button>
+            </div>
+
+            {innerView === 'members' ? (
+              <button
+                type="button"
+                onClick={() => (showMemberForm && !editingMemberId ? closeMemberForm() : openNewMemberForm())}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0058e0] px-3.5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#0044b3]"
+              >
+                <UserPlus className="h-4 w-4" />
+                <span>เพิ่มบุคลากร</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => (showTaskForm && !editingTaskId ? closeTaskForm() : openNewTaskForm())}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0058e0] px-3.5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#0044b3]"
+              >
+                <Plus className="h-4 w-4" />
+                <span>เพิ่มรายการงาน</span>
+              </button>
+            )}
+          </div>
+
+          {/* INNER VIEW 1: MEMBERS & TEACHER PIN MANAGER */}
+          {innerView === 'members' && (
+            <div className="space-y-4 p-5">
+              {/* Collapsible Add/Edit Member Form */}
+              {showMemberForm && (
+                <form
+                  onSubmit={handleSaveMember}
+                  className="space-y-4 rounded-2xl border border-[#0058e0]/30 bg-[#f8fafc] p-5"
+                >
+                  <div className="flex items-center justify-between border-b border-[#dce3ec] pb-2.5">
+                    <h3 className="flex items-center gap-2 text-[15.5px] font-semibold text-[#0058e0]">
+                      <UserPlus className="h-4 w-4" />
+                      <span>
+                        {editingMemberId
+                          ? 'แก้ไขข้อมูลบุคลากร'
+                          : section === 'academic'
+                            ? 'เพิ่มบุคลากรในกลุ่มบริหารงานวิชาการ'
+                            : `เพิ่มบุคลากรใน${activeUnit.shortName}`}
+                      </span>
+                    </h3>
                     <button
                       type="button"
-                      onClick={resetMemberForm}
-                      className="cursor-pointer text-xs text-[#64748b] hover:underline"
+                      onClick={closeMemberForm}
+                      className="cursor-pointer rounded-lg p-1 text-[#64748b] hover:bg-white hover:text-[#1b1b1b]"
                     >
-                      ยกเลิกแก้ไข
+                      <X className="h-4 w-4" />
                     </button>
-                  )}
-                </div>
+                  </div>
 
-                <ImageUploadField
-                  label="รูปภาพบุคลากร / คนดูแล"
-                  value={memberPhotoUrl}
-                  onChange={setMemberPhotoUrl}
-                  folder="staff"
-                  shape="circle"
-                  hint="อัปโหลดรูปหน้าตรง (รองรับ JPG, PNG, WebP ขนาดไม่เกิน 5 MB)"
-                />
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                    <div className="space-y-4 lg:col-span-6">
+                      <ImageUploadField
+                        label="รูปภาพบุคลากร / คนดูแล"
+                        value={memberPhotoUrl}
+                        onChange={setMemberPhotoUrl}
+                        folder="staff"
+                        shape="circle"
+                        hint="อัปโหลดรูปหน้าตรง (รองรับ JPG, PNG, WebP ขนาดไม่เกิน 5 MB)"
+                      />
+                      <div>
+                        <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
+                          ชื่อ–สกุล *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={memberName}
+                          onChange={(e) => setMemberName(e.target.value)}
+                          placeholder="เช่น นางสาวสมใจ ใจดี"
+                          className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[14.5px] focus:border-[#0058e0] focus:outline-none"
+                        />
+                      </div>
+                    </div>
 
-                <div>
-                  <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
-                    ชื่อ–สกุล *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={memberName}
-                    onChange={(e) => setMemberName(e.target.value)}
-                    placeholder="เช่น นางสาวสมใจ ใจดี"
-                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[14.5px] focus:border-[#0058e0] focus:outline-none"
-                  />
-                </div>
+                    <div className="lg:col-span-6">
+                      <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
+                        ตำแหน่ง / หน้าที่ดูแล (พิมพ์แยกบรรทัดเป็นหัวข้อ • ได้)
+                      </label>
+                      <textarea
+                        rows={5}
+                        value={memberPosition}
+                        onChange={(e) => setMemberPosition(e.target.value)}
+                        placeholder={
+                          section === 'academic'
+                            ? 'งานทะเบียน\nงานตรวจสอบวุฒิการศึกษา\nงานประเมินสมรรถนะสำคัญของผู้เรียน'
+                            : 'หัวหน้ากลุ่มสาระฯ\nครูประจำวิชา'
+                        }
+                        className="w-full rounded-xl border border-[#cbd5e1] bg-white p-3 text-[14px] leading-relaxed focus:border-[#0058e0] focus:outline-none"
+                      />
+                      <p className="mt-1 text-[12px] text-[#64748b]">
+                        กด Enter ขึ้นบรรทัดใหม่ทีละข้อ ระบบจะแสดงเป็นหัวข้อจุด (•) ให้อัตโนมัติ
+                      </p>
+                    </div>
+                  </div>
 
-                <div>
-                  <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
-                    ตำแหน่ง / หน้าที่ดูแล (พิมพ์แยกบรรทัดเป็นหัวข้อ • ได้)
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={memberPosition}
-                    onChange={(e) => setMemberPosition(e.target.value)}
-                    placeholder={
-                      section === 'academic'
-                        ? 'งานทะเบียน\nงานตรวจสอบวุฒิการศึกษา\nงานประเมินสมรรถนะสำคัญของผู้เรียน'
-                        : 'หัวหน้ากลุ่มสาระฯ\nครูประจำวิชา'
-                    }
-                    className="w-full rounded-xl border border-[#cbd5e1] bg-white p-3 text-[14px] leading-relaxed focus:border-[#0058e0] focus:outline-none"
-                  />
-                  <p className="mt-1 text-[12px] text-[#64748b]">
-                    กด Enter ขึ้นบรรทัดใหม่ทีละข้อ ระบบจะแสดงเป็นหัวข้อจุด (•) ให้อัตโนมัติ
-                  </p>
-                </div>
+                  <div className="flex justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={closeMemberForm}
+                      className="h-10 cursor-pointer rounded-xl border border-[#cbd5e1] bg-white px-4 text-[14px] font-medium text-[#1b1b1b] hover:bg-[#f1f5f9]"
+                    >
+                      ยกเลิก
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingMember}
+                      className="h-10 cursor-pointer rounded-xl bg-[#0058e0] px-5 text-[14px] font-medium text-white transition-colors hover:bg-[#0044b3] disabled:opacity-60"
+                    >
+                      {savingMember
+                        ? 'กำลังบันทึก...'
+                        : editingMemberId
+                          ? 'บันทึกการแก้ไข'
+                          : 'เพิ่มบุคลากร'}
+                    </button>
+                  </div>
+                </form>
+              )}
 
-                <button
-                  type="submit"
-                  disabled={savingMember}
-                  className="h-10 w-full cursor-pointer rounded-xl bg-[#0058e0] px-4 text-[14px] font-medium text-white transition-colors hover:bg-[#0044b3] disabled:opacity-60"
-                >
-                  {savingMember
-                    ? 'กำลังบันทึก...'
-                    : editingMemberId
-                      ? 'บันทึกการแก้ไขบุคลากร'
-                      : 'เพิ่มบุคลากร'}
-                </button>
-              </form>
-
-              {/* Members List */}
-              <div className="space-y-2.5 rounded-xl border border-[#dce3ec] bg-white p-5">
-                <h4 className="text-[14.5px] font-semibold text-[#1b1b1b]">
-                  รายชื่อบุคลากรทั้งหมด ({activeUnit.members.length} คน)
-                </h4>
-
-                {activeUnit.members.length > 0 ? (
-                  <div className="space-y-2.5">
-                    {activeUnit.members.map((member) => (
-                      <div
-                        key={member.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-[#dce3ec] bg-[#f8fafc] p-3"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-[#cbd5e1] bg-white">
-                            {member.photoUrl ? (
-                              <img
-                                src={member.photoUrl}
-                                alt={member.fullName}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center text-[#94a3b8]">
-                                <User className="h-6 w-6" />
-                              </div>
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="truncate text-[14px] font-semibold text-[#1b1b1b]">
+              {/* Clean Members List */}
+              {activeUnit.members.length > 0 ? (
+                <div className="space-y-3">
+                  {activeUnit.members.map((member) => (
+                    <div
+                      key={member.id}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-[#dce3ec] bg-[#f8fafc] p-4 sm:flex-row sm:items-center"
+                    >
+                      <div className="flex min-w-0 items-start gap-3.5">
+                        <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full border border-[#cbd5e1] bg-white">
+                          {member.photoUrl ? (
+                            <img
+                              src={member.photoUrl}
+                              alt={member.fullName}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center text-[#94a3b8]">
+                              <User className="h-7 w-7" />
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-[15px] font-semibold text-[#1b1b1b]">
                               {member.fullName}
                             </p>
-                            {member.position ? (
-                              member.position.includes('\n') ? (
-                                <ul className="mt-0.5 space-y-0.5 text-[12px] text-[#0058e0]">
-                                  {member.position
-                                    .split(/\r?\n/)
-                                    .map((line) => line.replace(/^[•\-*\s]+/, '').trim())
-                                    .filter(Boolean)
-                                    .map((line, i) => (
-                                      <li key={i} className="flex items-start gap-1.5">
-                                        <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#1b1b1b]" />
-                                        <span className="leading-snug">{line}</span>
-                                      </li>
-                                    ))}
-                                </ul>
-                              ) : (
-                                <p className="truncate text-[12.5px] text-[#0058e0]">
-                                  {member.position}
-                                </p>
-                              )
+                            {member.hasLogin ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#047857]">
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                                <span>มีรหัสครูแล้ว</span>
+                              </span>
                             ) : (
-                              <p className="text-[12.5px] text-[#64748b]">ไม่ได้ระบุตำแหน่ง</p>
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#dce3ec] bg-white px-2.5 py-0.5 text-[11.5px] font-medium text-[#64748b]">
+                                ยังไม่ตั้งรหัส
+                              </span>
                             )}
-                            <p className="mt-0.5 text-[11.5px] text-[#64748b]">
-                              รับผิดชอบ {member.tasks.length} งาน
-                            </p>
+                          </div>
+
+                          {member.position ? (
+                            member.position.includes('\n') ? (
+                              <ul className="mt-1 space-y-0.5 text-[12.5px] text-[#0058e0]">
+                                {member.position
+                                  .split(/\r?\n/)
+                                  .map((line) => line.replace(/^[•\-*\s]+/, '').trim())
+                                  .filter(Boolean)
+                                  .map((line, i) => (
+                                    <li key={i} className="flex items-start gap-1.5">
+                                      <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#1b1b1b]" />
+                                      <span className="leading-snug">{line}</span>
+                                    </li>
+                                  ))}
+                              </ul>
+                            ) : (
+                              <p className="mt-0.5 text-[13px] text-[#0058e0]">{member.position}</p>
+                            )
+                          ) : (
+                            <p className="mt-0.5 text-[12.5px] text-[#64748b]">ไม่ได้ระบุตำแหน่ง</p>
+                          )}
+
+                          <p className="mt-1 text-[12px] text-[#64748b]">
+                            รับผิดชอบ {member.tasks.length} งาน
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openPinModal(member)}
+                          className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold transition-colors ${
+                            member.hasLogin
+                              ? 'border-[#A7F3D0] bg-white text-[#047857] hover:bg-[#ECFDF5]'
+                              : 'border-[#0058e0] bg-[#e6f2ff] text-[#0058e0] hover:bg-[#0058e0] hover:text-white'
+                          }`}
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          <span>{member.hasLogin ? 'เปลี่ยนรหัสครู' : 'ตั้งรหัสครู'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleEditMember(member)}
+                          title="แก้ไขข้อมูล"
+                          className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-2.5 text-[13px] font-medium text-[#1b1b1b] hover:bg-[#e6f2ff] hover:text-[#0058e0]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>แก้ไข</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMember(member)}
+                          title="ลบบุคลากร"
+                          className="inline-flex h-9 cursor-pointer items-center rounded-xl border border-[#FECACA] bg-white px-2.5 text-[#B91C1C] hover:bg-[#FEF2F2]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-10 text-center">
+                  <p className="text-[14px] font-medium text-[#334155]">
+                    ยังไม่มีรายชื่อบุคลากรในกลุ่มนี้
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openNewMemberForm}
+                    className="mt-3 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0058e0] px-4 text-[13.5px] font-medium text-white hover:bg-[#0044b3]"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    <span>เพิ่มบุคลากรคนแรก</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* INNER VIEW 2: TASKS IN THIS UNIT */}
+          {innerView === 'tasks' && (
+            <div className="space-y-4 p-5">
+              <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 text-[13px] text-[#475569]">
+                คุณครูที่เปิดรหัสแล้วสามารถเข้ามาเพิ่ม/แก้ไขงานของตนเองได้โดยตรง หรือผู้ดูแลระบบจะช่วยเพิ่ม/แก้ไขให้จากหน้านี้ก็ได้เช่นกัน
+              </div>
+
+              {showTaskForm && (
+                <form
+                  onSubmit={handleSaveTask}
+                  className="space-y-4 rounded-2xl border border-[#0058e0]/30 bg-[#f8fafc] p-5"
+                >
+                  <div className="flex items-center justify-between border-b border-[#dce3ec] pb-2.5">
+                    <h3 className="flex items-center gap-2 text-[15.5px] font-semibold text-[#0058e0]">
+                      <Plus className="h-4 w-4" />
+                      <span>{editingTaskId ? 'แก้ไขรายการงาน' : 'เพิ่มรายการงาน'}</span>
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={closeTaskForm}
+                      className="cursor-pointer rounded-lg p-1 text-[#64748b] hover:bg-white hover:text-[#1b1b1b]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
+                        ผูกงานนี้กับบุคลากร / งานรวมของกลุ่ม
+                      </label>
+                      <select
+                        value={taskMemberId}
+                        onChange={(e) => setTaskMemberId(e.target.value)}
+                        className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[14px] focus:border-[#0058e0] focus:outline-none"
+                      >
+                        <option value="">งานรวมของกลุ่ม (ไม่เจาะจงรายคน)</option>
+                        {activeUnit.members.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            งานของ: {m.fullName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
+                        ชื่องาน / เอกสาร *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={taskTitle}
+                        onChange={(e) => setTaskTitle(e.target.value)}
+                        placeholder="เช่น ส่งแผนการสอนกลุ่มสาระฯ, โครงการยกระดับผลสัมฤทธิ์"
+                        className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[14.5px] focus:border-[#0058e0] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
+                        รายละเอียดสั้น ๆ (ถ้ามี)
+                      </label>
+                      <input
+                        type="text"
+                        value={taskDesc}
+                        onChange={(e) => setTaskDesc(e.target.value)}
+                        placeholder="รายละเอียดหน้าที่หรือเอกสาร"
+                        className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[14.5px] focus:border-[#0058e0] focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
+                        ลิงก์ Google Drive / เว็บไซต์งาน (ถ้ามี)
+                      </label>
+                      <input
+                        type="url"
+                        value={taskDriveUrl}
+                        onChange={(e) => setTaskDriveUrl(e.target.value)}
+                        placeholder="https://drive.google.com/..."
+                        className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[14.5px] focus:border-[#0058e0] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <ImageUploadField
+                    label="รูปไอคอน / ภาพประกอบงาน (ถ้ามี)"
+                    value={taskIconUrl}
+                    onChange={setTaskIconUrl}
+                    folder="task-icons"
+                    shape="square"
+                  />
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={closeTaskForm}
+                      className="h-10 cursor-pointer rounded-xl border border-[#cbd5e1] bg-white px-4 text-[14px] font-medium text-[#1b1b1b] hover:bg-[#f1f5f9]"
+                    >
+                      ยกเลิก
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingTask}
+                      className="h-10 cursor-pointer rounded-xl bg-[#0058e0] px-5 text-[14px] font-medium text-white transition-colors hover:bg-[#0044b3] disabled:opacity-60"
+                    >
+                      {savingTask
+                        ? 'กำลังบันทึก...'
+                        : editingTaskId
+                          ? 'บันทึกการแก้ไขงาน'
+                          : 'เพิ่มรายการงาน'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {activeUnit.tasks.length > 0 ? (
+                <div className="space-y-2.5">
+                  {activeUnit.tasks.map((task) => {
+                    const ownerName = task.memberId ? memberNameMap.get(task.memberId) : null;
+                    return (
+                      <div
+                        key={task.id}
+                        className="flex items-start justify-between gap-3 rounded-xl border border-[#dce3ec] bg-[#f8fafc] p-3.5"
+                      >
+                        <div className="flex min-w-0 items-start gap-3">
+                          {task.iconImageUrl ? (
+                            <img
+                              src={task.iconImageUrl}
+                              alt={task.title}
+                              className="h-10 w-10 shrink-0 object-contain"
+                            />
+                          ) : (
+                            <PortalIcon variant="task-doc" className="h-10 w-10 shrink-0" />
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-[14.5px] font-semibold text-[#1b1b1b]">
+                                {task.title}
+                              </p>
+                              <span className="rounded-md bg-[#e6f2ff] px-2 py-0.5 text-[11.5px] font-medium text-[#0058e0]">
+                                {ownerName ? `ผู้ดูแล: ${ownerName}` : 'งานรวมของกลุ่ม'}
+                              </span>
+                            </div>
+                            {task.description && (
+                              <p className="mt-0.5 text-[13px] text-[#64748b]">{task.description}</p>
+                            )}
+                            {task.driveUrl && (
+                              <a
+                                href={task.driveUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[#0058e0] hover:underline"
+                              >
+                                <span>เปิดลิงก์เอกสาร</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
                           </div>
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => handleEditMember(member)}
+                            onClick={() => handleEditTask(task)}
                             title="แก้ไข"
                             className="cursor-pointer rounded-lg border border-[#cbd5e1] bg-white p-2 text-[#1b1b1b] hover:bg-[#e6f2ff] hover:text-[#0058e0]"
                           >
@@ -619,7 +1100,7 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteMember(member)}
+                            onClick={() => handleDeleteTask(task)}
                             title="ลบ"
                             className="cursor-pointer rounded-lg border border-[#FECACA] bg-white p-2 text-[#B91C1C] hover:bg-[#FEF2F2]"
                           >
@@ -627,206 +1108,143 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                           </button>
                         </div>
                       </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="py-4 text-center text-[13px] text-[#64748b]">
-                    ยังไม่มีรายชื่อบุคลากรในกลุ่มนี้ — เพิ่มได้จากแบบฟอร์มด้านบน
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-10 text-center">
+                  <p className="text-[14px] font-medium text-[#334155]">
+                    ยังไม่มีรายการงานในกลุ่มนี้
                   </p>
-                )}
+                  <button
+                    type="button"
+                    onClick={openNewTaskForm}
+                    className="mt-3 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0058e0] px-4 text-[13.5px] font-medium text-white hover:bg-[#0044b3]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>เพิ่มรายการงาน</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Teacher PIN Setup / Reset Modal */}
+      {pinModalMember && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closePinModal();
+          }}
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#dce3ec] bg-white shadow-2xl">
+            <div className="flex items-center justify-between bg-[#0058e0] px-5 py-4 text-white">
+              <div className="flex items-center gap-2.5">
+                <KeyRound className="h-5 w-5" />
+                <div>
+                  <h3 className="text-[16px] font-bold">
+                    {pinModalMember.hasLogin ? 'เปลี่ยนรหัสผ่านครู' : 'ตั้งรหัสผ่านสำหรับครู'}
+                  </h3>
+                  <p className="text-[12.5px] text-white/90">{pinModalMember.fullName}</p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={closePinModal}
+                aria-label="ปิดหน้าต่าง"
+                className="cursor-pointer rounded-lg p-1 text-white/90 hover:bg-white/20 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
 
-            {/* RIGHT: Tasks (Work items for each caretaker or for the subject group) */}
-            <div className="space-y-4 lg:col-span-6">
-              <form
-                onSubmit={handleSaveTask}
-                className="space-y-4 rounded-xl border border-[#dce3ec] bg-white p-5"
-              >
-                <div className="flex items-center justify-between border-b border-[#E6EDF7] pb-2">
-                  <h3 className="flex items-center gap-2 text-[15.5px] font-semibold text-[#1b1b1b]">
-                    <Plus className="h-4 w-4 text-[#0058e0]" />
-                    <span>
-                      {editingTaskId
-                        ? 'แก้ไขรายการงาน'
-                        : section === 'academic'
-                          ? 'เพิ่มงานของคนดูแล'
-                          : `เพิ่มงานของ${activeUnit.shortName}`}
-                    </span>
-                  </h3>
-                  {editingTaskId && (
+            <div className="space-y-4 p-5">
+              <form onSubmit={handleSaveTeacherPin} className="space-y-3.5">
+                <div>
+                  <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
+                    รหัสผ่านครู (4–24 ตัวอักษร ตั้งง่าย ๆ เช่น เลข 4–6 หลัก)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      required
+                      minLength={4}
+                      maxLength={24}
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      placeholder="เช่น 2569 หรือ 482915"
+                      className="h-10 flex-1 rounded-xl border border-[#cbd5e1] bg-[#f8fafc] px-3.5 font-mono text-[15px] text-[#1b1b1b] focus:border-[#0058e0] focus:bg-white focus:outline-none"
+                    />
                     <button
                       type="button"
-                      onClick={resetTaskForm}
-                      className="cursor-pointer text-xs text-[#64748b] hover:underline"
+                      onClick={() => setPinInput(generateSixDigitPin())}
+                      className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3 text-[13px] font-medium text-[#1b1b1b] hover:bg-[#f8fafc]"
                     >
-                      ยกเลิกแก้ไข
+                      <Dices className="h-4 w-4 text-[#0058e0]" />
+                      <span>สุ่ม 6 หลัก</span>
                     </button>
-                  )}
+                  </div>
+                  <p className="mt-1 text-[12px] text-[#64748b]">
+                    คุณครูเข้าสู่ระบบโดยเลือกชื่อ “{pinModalMember.fullName}” แล้วกรอกรหัสนี้
+                  </p>
                 </div>
-
-                <div>
-                  <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
-                    ผูกงานนี้กับบุคลากร / งานรวมของกลุ่ม
-                  </label>
-                  <select
-                    value={taskMemberId}
-                    onChange={(e) => setTaskMemberId(e.target.value)}
-                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[14px] focus:border-[#0058e0] focus:outline-none"
-                  >
-                    <option value="">งานรวมของกลุ่ม (ไม่เจาะจงรายคน)</option>
-                    {activeUnit.members.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        งานของ: {m.fullName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
-                    ชื่องาน / เอกสาร *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={taskTitle}
-                    onChange={(e) => setTaskTitle(e.target.value)}
-                    placeholder="เช่น ส่งแผนการสอนกลุ่มสาระฯ, โครงการยกระดับผลสัมฤทธิ์"
-                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[14.5px] focus:border-[#0058e0] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
-                    รายละเอียดสั้น ๆ (ถ้ามี)
-                  </label>
-                  <input
-                    type="text"
-                    value={taskDesc}
-                    onChange={(e) => setTaskDesc(e.target.value)}
-                    placeholder="รายละเอียดหน้าที่หรือเอกสาร"
-                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[14.5px] focus:border-[#0058e0] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
-                    ลิงก์ Google Drive / เว็บไซต์งาน (ถ้ามี)
-                  </label>
-                  <input
-                    type="url"
-                    value={taskDriveUrl}
-                    onChange={(e) => setTaskDriveUrl(e.target.value)}
-                    placeholder="https://drive.google.com/..."
-                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[14.5px] focus:border-[#0058e0] focus:outline-none"
-                  />
-                </div>
-
-                <ImageUploadField
-                  label="รูปไอคอน / ภาพประกอบงาน (ถ้ามี)"
-                  value={taskIconUrl}
-                  onChange={setTaskIconUrl}
-                  folder="task-icons"
-                  shape="square"
-                />
 
                 <button
                   type="submit"
-                  disabled={savingTask}
-                  className="h-10 w-full cursor-pointer rounded-xl bg-[#0058e0] px-4 text-[14px] font-medium text-white transition-colors hover:bg-[#0044b3] disabled:opacity-60"
+                  disabled={savingPin}
+                  className="h-10 w-full cursor-pointer rounded-xl bg-[#0058e0] px-4 text-[14.5px] font-medium text-white transition-colors hover:bg-[#0044b3] disabled:opacity-60"
                 >
-                  {savingTask
-                    ? 'กำลังบันทึก...'
-                    : editingTaskId
-                      ? 'บันทึกการแก้ไขงาน'
-                      : 'เพิ่มรายการงาน'}
+                  {savingPin ? 'กำลังบันทึกรหัสผ่าน...' : 'บันทึกรหัสผ่านครู'}
                 </button>
               </form>
 
-              {/* Tasks List */}
-              <div className="space-y-2.5 rounded-xl border border-[#dce3ec] bg-white p-5">
-                <h4 className="text-[14.5px] font-semibold text-[#1b1b1b]">
-                  รายการงานทั้งหมด ({activeUnit.tasks.length} งาน)
-                </h4>
-
-                {activeUnit.tasks.length > 0 ? (
-                  <div className="space-y-2.5">
-                    {activeUnit.tasks.map((task) => {
-                      const ownerName = task.memberId
-                        ? memberNameMap.get(task.memberId)
-                        : null;
-                      return (
-                        <div
-                          key={task.id}
-                          className="flex items-start justify-between gap-3 rounded-xl border border-[#dce3ec] bg-[#f8fafc] p-3"
-                        >
-                          <div className="flex min-w-0 items-start gap-2.5">
-                            {task.iconImageUrl ? (
-                              <img
-                                src={task.iconImageUrl}
-                                alt={task.title}
-                                className="h-9 w-9 shrink-0 object-contain"
-                              />
-                            ) : (
-                              <PortalIcon variant="task-doc" className="h-9 w-9" />
-                            )}
-                            <div className="min-w-0">
-                              <p className="text-[14px] font-semibold text-[#1b1b1b]">
-                                {task.title}
-                              </p>
-                              {ownerName && (
-                                <p className="text-[12px] font-medium text-[#0058e0]">
-                                  ผู้ดูแล: {ownerName}
-                                </p>
-                              )}
-                              {task.description && (
-                                <p className="text-[12.5px] text-[#64748b]">
-                                  {task.description}
-                                </p>
-                              )}
-                              {task.driveUrl && (
-                                <a
-                                  href={task.driveUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="mt-1 inline-flex items-center gap-1 text-[12px] text-[#0058e0] hover:underline"
-                                >
-                                  <span>เปิดลิงก์เอกสาร</span>
-                                  <ExternalLink className="h-3 w-3" />
-                                </a>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleEditTask(task)}
-                              title="แก้ไข"
-                              className="cursor-pointer rounded-lg border border-[#cbd5e1] bg-white p-2 text-[#1b1b1b] hover:bg-[#e6f2ff] hover:text-[#0058e0]"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteTask(task)}
-                              title="ลบ"
-                              className="cursor-pointer rounded-lg border border-[#FECACA] bg-white p-2 text-[#B91C1C] hover:bg-[#FEF2F2]"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="py-4 text-center text-[13px] text-[#64748b]">
-                    ยังไม่มีรายการงานในกลุ่มนี้ — เพิ่มได้จากแบบฟอร์มด้านบน
+              {savedPinResult && (
+                <div className="space-y-2.5 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-3.5">
+                  <p className="text-[13.5px] font-semibold text-[#047857]">
+                    พร้อมใช้งานแล้ว! ส่งข้อความนี้ให้คุณครูใน LINE ได้เลย:
                   </p>
-                )}
-              </div>
+                  <pre className="overflow-x-auto rounded-lg border border-[#A7F3D0] bg-white p-2.5 font-sans text-[12.5px] leading-relaxed whitespace-pre-wrap text-[#1b1b1b]">
+                    {buildLineInviteText(savedPinResult.fullName, savedPinResult.pin)}
+                  </pre>
+                  <button
+                    type="button"
+                    onClick={handleCopyInvite}
+                    className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#047857] px-3 text-[13.5px] font-medium text-white hover:bg-[#065f46]"
+                  >
+                    {copiedInvite ? (
+                      <>
+                        <Check className="h-4 w-4" />
+                        <span>คัดลอกข้อความแล้ว!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-4 w-4" />
+                        <span>คัดลอกข้อความส่ง LINE ให้ครู</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              {pinModalMember.hasLogin && (
+                <div className="border-t border-[#E6EDF7] pt-3">
+                  <button
+                    type="button"
+                    disabled={disablingPin}
+                    onClick={handleDisableTeacherPin}
+                    className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#FECACA] bg-white px-3 text-[13px] font-medium text-[#B91C1C] hover:bg-[#FEF2F2] disabled:opacity-60"
+                  >
+                    <ShieldOff className="h-4 w-4" />
+                    <span>
+                      {disablingPin ? 'กำลังปิดสิทธิ์...' : 'ปิดสิทธิ์เข้าสู่ระบบของครูคนนี้'}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

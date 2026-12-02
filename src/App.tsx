@@ -1,12 +1,13 @@
 ﻿import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
-import type { AdminPortalData, PublicPortalData } from './types';
+import type { AdminPortalData, AuthRole, PublicPortalData, TeacherPortalData } from './types';
 import { api } from './lib/api';
 import { PortalView } from './components/PortalView';
 import { AdminLogin } from './components/AdminLogin';
 import { AdminPanel } from './components/AdminPanel';
+import { TeacherPanel } from './components/TeacherPanel';
 
-type RouteView = 'public' | 'admin';
+type RouteView = 'public' | 'portal';
 
 const BASE_PATH = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
 
@@ -14,24 +15,29 @@ function cleanRootUrl(): string {
   return `${BASE_PATH}/`;
 }
 
-function hasAdminUrlHint(): boolean {
+function hasPortalUrlHint(): boolean {
   const path = window.location.pathname;
   const rel = BASE_PATH && path.startsWith(BASE_PATH) ? path.slice(BASE_PATH.length) : path;
-  return rel.startsWith('/admin') || window.location.hash === '#admin';
+  return (
+    rel.startsWith('/admin') ||
+    rel.startsWith('/teacher') ||
+    window.location.hash === '#admin' ||
+    window.location.hash === '#teacher'
+  );
 }
 
 function readInitialRoute(): RouteView {
-  if (hasAdminUrlHint()) return 'admin';
-  return (window.history.state as { view?: string } | null)?.view === 'admin'
-    ? 'admin'
-    : 'public';
+  if (hasPortalUrlHint()) return 'portal';
+  const stateView = (window.history.state as { view?: string } | null)?.view;
+  return stateView === 'portal' || stateView === 'admin' ? 'portal' : 'public';
 }
 
 export function App() {
   const [route, setRoute] = useState<RouteView>(readInitialRoute);
   const [publicData, setPublicData] = useState<PublicPortalData | null>(null);
   const [adminData, setAdminData] = useState<AdminPortalData | null>(null);
-  const [authenticated, setAuthenticated] = useState(false);
+  const [teacherData, setTeacherData] = useState<TeacherPortalData | null>(null);
+  const [authRole, setAuthRole] = useState<AuthRole>(null);
   const [isDefaultPassword, setIsDefaultPassword] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -51,20 +57,20 @@ export function App() {
         window.history.pushState({ view: next }, '', rootUrl);
       }
       setRoute(next);
-      if (next === 'public' && authenticated) {
+      if (next === 'public' && authRole) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     },
-    [route, authenticated]
+    [route, authRole],
   );
 
   useEffect(() => {
-    if (hasAdminUrlHint()) {
-      window.history.replaceState({ view: 'admin' }, '', cleanRootUrl());
+    if (hasPortalUrlHint()) {
+      window.history.replaceState({ view: 'portal' }, '', cleanRootUrl());
     }
     const onPopState = (event: PopStateEvent) => {
       const stateView = (event.state as { view?: string } | null)?.view;
-      setRoute(stateView === 'admin' ? 'admin' : 'public');
+      setRoute(stateView === 'portal' || stateView === 'admin' ? 'portal' : 'public');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -77,16 +83,23 @@ export function App() {
     document.title = `${portal.settings.departmentName} ${portal.settings.schoolName} (${shortName})`;
   }, []);
 
-  const loadAdminSession = useCallback(async () => {
+  const loadSession = useCallback(async () => {
     const status = await api.getAuthStatus();
     setIsDefaultPassword(status.isDefaultPassword);
-    if (status.authenticated) {
+    if (status.authenticated && status.role === 'admin') {
       const admin = await api.getAdminData();
       setAdminData(admin);
-      setAuthenticated(true);
-    } else {
-      setAuthenticated(false);
+      setTeacherData(null);
+      setAuthRole('admin');
+    } else if (status.authenticated && status.role === 'teacher') {
+      const teacher = await api.getTeacherData();
+      setTeacherData(teacher);
       setAdminData(null);
+      setAuthRole('teacher');
+    } else {
+      setAuthRole(null);
+      setAdminData(null);
+      setTeacherData(null);
     }
   }, []);
 
@@ -97,8 +110,8 @@ export function App() {
       setLoadError('');
       try {
         await loadPublicData();
-        if (route === 'admin') {
-          await loadAdminSession();
+        if (route === 'portal') {
+          await loadSession();
         }
       } catch (err) {
         if (active) {
@@ -111,12 +124,12 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [route, loadPublicData, loadAdminSession]);
+  }, [route, loadPublicData, loadSession]);
 
-  const handleLoginSuccess = async () => {
+  const handleLoginSuccess = async (role: Exclude<AuthRole, null>) => {
     try {
-      await loadAdminSession();
-      showToast('เข้าสู่ระบบแล้ว');
+      await loadSession();
+      showToast(role === 'teacher' ? 'เข้าสู่ระบบครูเรียบร้อยแล้ว' : 'เข้าสู่ระบบผู้ดูแลแล้ว');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'โหลดข้อมูลไม่สำเร็จ', 'error');
     }
@@ -136,10 +149,23 @@ export function App() {
     });
   };
 
+  const handleTeacherDataChange = (next: TeacherPortalData) => {
+    setTeacherData(next);
+    setPublicData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        units: prev.units.map((u) => (u.id === next.unit.id ? next.unit : u)),
+        updatedAt: next.updatedAt,
+      };
+    });
+  };
+
   const handleLogout = () => {
     api.logout();
-    setAuthenticated(false);
+    setAuthRole(null);
     setAdminData(null);
+    setTeacherData(null);
     showToast('ออกจากระบบแล้ว');
     navigate('public');
   };
@@ -148,9 +174,7 @@ export function App() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#f8fafc] px-6 text-center">
         <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#0058e0]/20 border-t-[#0058e0]" />
-        <p className="text-[14px] leading-[20px] text-[#64748b]">
-          กำลังโหลดข้อมูล...
-        </p>
+        <p className="text-[14px] leading-[20px] text-[#64748b]">กำลังโหลดข้อมูล...</p>
       </div>
     );
   }
@@ -177,7 +201,7 @@ export function App() {
 
   return (
     <>
-      {route === 'admin' && authenticated && adminData ? (
+      {route === 'portal' && authRole === 'admin' && adminData ? (
         <AdminPanel
           data={adminData}
           onDataChange={handleAdminDataChange}
@@ -185,12 +209,21 @@ export function App() {
           onLogout={handleLogout}
           onNotify={showToast}
         />
+      ) : route === 'portal' && authRole === 'teacher' && teacherData ? (
+        <TeacherPanel
+          data={teacherData}
+          onDataChange={handleTeacherDataChange}
+          onViewPublic={() => navigate('public')}
+          onLogout={handleLogout}
+          onNotify={showToast}
+        />
       ) : (
         <>
-          <PortalView data={publicData} onOpenAdmin={() => navigate('admin')} />
-          {route === 'admin' && (
+          <PortalView data={publicData} onOpenAdmin={() => navigate('portal')} />
+          {route === 'portal' && (
             <AdminLogin
               settings={publicData.settings}
+              units={publicData.units}
               isDefaultPassword={isDefaultPassword}
               onSuccess={handleLoginSuccess}
               onBack={() => navigate('public')}

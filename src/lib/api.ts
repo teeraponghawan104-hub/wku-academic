@@ -1,10 +1,12 @@
 import type {
   AdminPortalData,
+  AuthRole,
   CalendarEvent,
   Category,
   PortalSettings,
   PortalUnit,
   PublicPortalData,
+  TeacherPortalData,
   UnitMember,
   UnitTask,
   UnitType,
@@ -102,6 +104,7 @@ interface UnitMemberRow {
   full_name: string;
   position: string;
   photo_url: string;
+  has_login?: boolean | null;
   sort_order: number;
   updated_at: string;
 }
@@ -267,6 +270,7 @@ function mapUnits(
       fullName: row.full_name,
       position: row.position || '',
       photoUrl: row.photo_url || '',
+      hasLogin: Boolean(row.has_login),
       order: row.sort_order,
       updatedAt: row.updated_at,
       tasks: tasksByMember.get(row.id) || [],
@@ -310,6 +314,31 @@ function isValidOptionalImageUrl(url: string): boolean {
 function formatUsername(email?: string | null): string {
   if (!email) return 'admin';
   return email.endsWith('@worakhun.local') ? email.replace('@worakhun.local', '') : email;
+}
+
+function toTeacherEmail(memberId: string): string {
+  const safeId = memberId.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  return `teacher-${safeId}@wku.local`;
+}
+
+function toTeacherAuthPassword(pin: string): string {
+  return `wku-pin::${pin.trim()}`;
+}
+
+async function extractFunctionError(error: unknown, fallback: string): Promise<string> {
+  if (error && typeof error === 'object' && 'context' in error) {
+    const ctx = (error as { context?: unknown }).context;
+    if (ctx && typeof ctx === 'object' && 'json' in ctx && typeof (ctx as Response).json === 'function') {
+      try {
+        const body = (await (ctx as Response).clone().json()) as { error?: string };
+        if (body?.error) return body.error;
+      } catch {
+        // ignore JSON parse errors
+      }
+    }
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
 }
 
 async function optimizeImageForUpload(file: File): Promise<{ blob: Blob; ext: string; contentType: string }> {
@@ -380,12 +409,25 @@ export const api = {
     const { data: userCheck, error: userErr } = await supabase.auth.getUser();
     if (userErr || !userCheck.user) {
       await supabase.auth.signOut({ scope: 'local' });
-      throw new Error('เซสชันผู้ดูแลระบบหมดอายุ กรุณากด “ออกจากระบบ” แล้วเข้าสู่ระบบใหม่อีกครั้ง');
+      throw new Error('เซสชันหมดอายุ กรุณากด “ออกจากระบบ” แล้วเข้าสู่ระบบใหม่อีกครั้ง');
+    }
+
+    const userId = userCheck.user.id;
+    const [{ data: adminRow }, { data: memberRow }] = await Promise.all([
+      supabase.from('portal_admins').select('user_id').eq('user_id', userId).maybeSingle(),
+      supabase.from('unit_members').select('id').eq('auth_user_id', userId).maybeSingle(),
+    ]);
+
+    if (!adminRow && !memberRow) {
+      throw new Error('บัญชีนี้ไม่มีสิทธิ์อัปโหลดรูปภาพ');
     }
 
     const { blob, ext, contentType } = await optimizeImageForUpload(file);
     const safeFolder = folder.replace(/[^a-z0-9-_]/gi, '') || 'general';
-    const filePath = `${safeFolder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+    const fileName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+    const filePath = adminRow
+      ? `${safeFolder}/${fileName}`
+      : `teachers/${userId}/${safeFolder}/${fileName}`;
 
     const { error } = await supabase.storage
       .from('portal-media')
@@ -498,7 +540,13 @@ export const api = {
       .then(() => undefined, () => undefined);
   },
 
-  getAuthStatus: async () => {
+  getAuthStatus: async (): Promise<{
+    authenticated: boolean;
+    role: AuthRole;
+    username: string | null;
+    memberId: string | null;
+    isDefaultPassword: boolean;
+  }> => {
     const [{ data: sessionData }, settingsRes] = await Promise.all([
       supabase.auth.getSession(),
       supabase.from('portal_settings').select('is_default_password').eq('id', 1).single(),
@@ -506,7 +554,7 @@ export const api = {
 
     let user = sessionData.session?.user ?? null;
     if (user) {
-      // Verify session is still active on server (prevents stale/revoked JWT from staying in AdminPanel)
+      // Verify session is still active on server (prevents stale/revoked JWT from staying logged in)
       const { data: verified, error: verifyErr } = await supabase.auth.getUser();
       if (verifyErr || !verified.user) {
         await supabase.auth.signOut({ scope: 'local' });
@@ -516,21 +564,263 @@ export const api = {
       }
     }
 
-    let isAdmin = false;
     if (user) {
-      const { data: adminRow } = await supabase
-        .from('portal_admins')
-        .select('user_id')
-        .eq('user_id', user.id)
-        .maybeSingle();
-      isAdmin = Boolean(adminRow);
+      const [{ data: adminRow }, { data: memberRow }] = await Promise.all([
+        supabase.from('portal_admins').select('user_id').eq('user_id', user.id).maybeSingle(),
+        supabase
+          .from('unit_members')
+          .select('id, full_name')
+          .eq('auth_user_id', user.id)
+          .maybeSingle(),
+      ]);
+
+      if (adminRow) {
+        return {
+          authenticated: true,
+          role: 'admin',
+          username: formatUsername(user.email),
+          memberId: null,
+          isDefaultPassword: Boolean(settingsRes.data?.is_default_password),
+        };
+      }
+
+      if (memberRow) {
+        return {
+          authenticated: true,
+          role: 'teacher',
+          username: memberRow.full_name,
+          memberId: memberRow.id,
+          isDefaultPassword: false,
+        };
+      }
+
+      await supabase.auth.signOut({ scope: 'local' });
     }
 
     return {
-      authenticated: isAdmin,
-      username: isAdmin ? formatUsername(user?.email) : null,
+      authenticated: false,
+      role: null,
+      username: null,
+      memberId: null,
       isDefaultPassword: Boolean(settingsRes.data?.is_default_password),
     };
+  },
+
+  loginTeacher: async (memberId: string, pin: string) => {
+    const cleanId = memberId.trim();
+    const cleanPin = pin.trim();
+    if (!cleanId) throw new Error('กรุณาเลือกชื่อของคุณครู');
+    if (cleanPin.length < 4) throw new Error('กรุณากรอกรหัสผ่านอย่างน้อย 4 ตัวอักษร');
+
+    const { data: authData, error } = await supabase.auth.signInWithPassword({
+      email: toTeacherEmail(cleanId),
+      password: toTeacherAuthPassword(cleanPin),
+    });
+
+    if (error || !authData.user) {
+      throw new Error('รหัสผ่านไม่ถูกต้อง หรือยังไม่ได้เปิดใช้งานรหัสครู (ติดต่อผู้ดูแลระบบ)');
+    }
+
+    const { data: memberRow } = await supabase
+      .from('unit_members')
+      .select('id, full_name, has_login')
+      .eq('id', cleanId)
+      .eq('auth_user_id', authData.user.id)
+      .maybeSingle();
+
+    if (!memberRow) {
+      await supabase.auth.signOut({ scope: 'local' });
+      throw new Error('บัญชีนี้ยังไม่ได้ผูกกับรายชื่อครูที่เลือก');
+    }
+
+    return {
+      memberId: memberRow.id,
+      fullName: memberRow.full_name,
+    };
+  },
+
+  getTeacherData: async (): Promise<TeacherPortalData> => {
+    const { data: userData, error: userErr } = await supabase.auth.getUser();
+    if (userErr || !userData.user) {
+      await supabase.auth.signOut({ scope: 'local' });
+      throw new Error('เซสชันหมดอายุ กรุณาเข้าสู่ระบบครูใหม่อีกครั้ง');
+    }
+
+    const { data: myMemberRow, error: myMemberErr } = await supabase
+      .from('unit_members')
+      .select('*')
+      .eq('auth_user_id', userData.user.id)
+      .maybeSingle();
+
+    if (myMemberErr || !myMemberRow) {
+      await supabase.auth.signOut({ scope: 'local' });
+      throw new Error('ไม่พบข้อมูลบัญชีครูในระบบ กรุณาติดต่อผู้ดูแลระบบ');
+    }
+
+    const [settingsRes, unitRes, unitMembersRes, unitTasksRes] = await Promise.all([
+      supabase.from('portal_settings').select('*').eq('id', 1).single(),
+      supabase.from('portal_units').select('*').eq('id', myMemberRow.unit_id).single(),
+      supabase
+        .from('unit_members')
+        .select('*')
+        .eq('unit_id', myMemberRow.unit_id)
+        .order('sort_order', { ascending: true }),
+      supabase
+        .from('unit_tasks')
+        .select('*')
+        .eq('unit_id', myMemberRow.unit_id)
+        .order('sort_order', { ascending: true }),
+    ]);
+
+    if (settingsRes.error) throw new Error(settingsRes.error.message);
+    if (unitRes.error) throw new Error(unitRes.error.message);
+    if (unitMembersRes.error) throw new Error(unitMembersRes.error.message);
+    if (unitTasksRes.error) throw new Error(unitTasksRes.error.message);
+
+    const units = mapUnits(
+      [unitRes.data as PortalUnitRow],
+      (unitMembersRes.data || []) as UnitMemberRow[],
+      (unitTasksRes.data || []) as UnitTaskRow[],
+    );
+    const unit = units[0];
+    const member = unit.members.find((m) => m.id === myMemberRow.id);
+    if (!member) {
+      throw new Error('ไม่สามารถโหลดข้อมูลบุคลากรได้');
+    }
+
+    return {
+      settings: mapSettings(settingsRes.data as SettingsRow),
+      unit,
+      member,
+      groupTasks: unit.tasks.filter((t) => !t.memberId),
+      updatedAt: new Date().toISOString(),
+    };
+  },
+
+  updateTeacherProfile: async (
+    memberId: string,
+    payload: { fullName: string; position?: string; photoUrl?: string },
+  ): Promise<{ data: TeacherPortalData }> => {
+    const fullName = String(payload.fullName || '').trim();
+    const photoUrl = String(payload.photoUrl || '').trim();
+    if (!fullName) throw new Error('กรุณาระบุชื่อ–สกุล');
+    if (!isValidOptionalImageUrl(photoUrl)) throw new Error('ลิงก์รูปประจำตัวไม่ถูกต้อง');
+
+    const { error } = await supabase
+      .from('unit_members')
+      .update({
+        full_name: fullName,
+        position: String(payload.position || '').trim(),
+        photo_url: photoUrl,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', memberId);
+
+    if (error) throw new Error(error.message);
+    return { data: await api.getTeacherData() };
+  },
+
+  createTeacherTask: async (payload: {
+    unitId: string;
+    memberId: string | null;
+    title: string;
+    description?: string;
+    driveUrl?: string;
+    iconImageUrl?: string;
+  }): Promise<{ data: TeacherPortalData }> => {
+    const title = String(payload.title || '').trim();
+    const driveUrl = String(payload.driveUrl || '').trim();
+    const iconImageUrl = String(payload.iconImageUrl || '').trim();
+    if (!title) throw new Error('กรุณาระบุชื่องาน');
+    if (driveUrl && !isValidHttpUrl(driveUrl)) {
+      throw new Error('ลิงก์เอกสารต้องขึ้นต้นด้วย https://');
+    }
+    if (!isValidOptionalImageUrl(iconImageUrl)) throw new Error('ลิงก์รูปไอคอนงานไม่ถูกต้อง');
+
+    const { data: existing } = await supabase
+      .from('unit_tasks')
+      .select('sort_order')
+      .eq('unit_id', payload.unitId)
+      .order('sort_order', { ascending: false })
+      .limit(1);
+    const maxOrder = existing?.[0]?.sort_order ?? 0;
+
+    const { error } = await supabase.from('unit_tasks').insert({
+      id: `task-${crypto.randomUUID().slice(0, 8)}`,
+      unit_id: payload.unitId,
+      member_id: payload.memberId || null,
+      title,
+      description: String(payload.description || '').trim(),
+      drive_url: driveUrl,
+      icon_image_url: iconImageUrl,
+      sort_order: maxOrder + 1,
+      updated_at: new Date().toISOString(),
+    });
+
+    if (error) throw new Error(error.message);
+    return { data: await api.getTeacherData() };
+  },
+
+  updateTeacherTask: async (
+    taskId: string,
+    payload: {
+      memberId: string | null;
+      title: string;
+      description?: string;
+      driveUrl?: string;
+      iconImageUrl?: string;
+    },
+  ): Promise<{ data: TeacherPortalData }> => {
+    const title = String(payload.title || '').trim();
+    const driveUrl = String(payload.driveUrl || '').trim();
+    const iconImageUrl = String(payload.iconImageUrl || '').trim();
+    if (!title) throw new Error('กรุณาระบุชื่องาน');
+    if (driveUrl && !isValidHttpUrl(driveUrl)) {
+      throw new Error('ลิงก์เอกสารต้องขึ้นต้นด้วย https://');
+    }
+    if (!isValidOptionalImageUrl(iconImageUrl)) throw new Error('ลิงก์รูปไอคอนงานไม่ถูกต้อง');
+
+    const { error } = await supabase
+      .from('unit_tasks')
+      .update({
+        member_id: payload.memberId || null,
+        title,
+        description: String(payload.description || '').trim(),
+        drive_url: driveUrl,
+        icon_image_url: iconImageUrl,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', taskId);
+
+    if (error) throw new Error(error.message);
+    return { data: await api.getTeacherData() };
+  },
+
+  deleteTeacherTask: async (taskId: string): Promise<{ data: TeacherPortalData }> => {
+    const { error } = await supabase.from('unit_tasks').delete().eq('id', taskId);
+    if (error) throw new Error(error.message);
+    return { data: await api.getTeacherData() };
+  },
+
+  changeTeacherPin: async (memberId: string, currentPin: string, newPin: string) => {
+    const cleanNew = newPin.trim();
+    if (cleanNew.length < 4 || cleanNew.length > 24) {
+      throw new Error('รหัสผ่านใหม่ต้องมี 4–24 ตัวอักษร');
+    }
+    const email = toTeacherEmail(memberId);
+    const { error: verifyErr } = await supabase.auth.signInWithPassword({
+      email,
+      password: toTeacherAuthPassword(currentPin),
+    });
+    if (verifyErr) {
+      throw new Error('รหัสผ่านปัจจุบันไม่ถูกต้อง');
+    }
+
+    const { error: updateErr } = await supabase.auth.updateUser({
+      password: toTeacherAuthPassword(cleanNew),
+    });
+    if (updateErr) throw new Error(updateErr.message);
+    return { ok: true };
   },
 
   login: async (username: string, password: string) => {
@@ -994,8 +1284,65 @@ export const api = {
   },
 
   deleteUnitMember: async (id: string): Promise<{ data: AdminPortalData }> => {
+    // Best-effort cleanup of linked teacher auth account before deleting the member row
+    try {
+      const { data: memberRow } = await supabase
+        .from('unit_members')
+        .select('has_login')
+        .eq('id', id)
+        .maybeSingle();
+      if (memberRow?.has_login) {
+        await supabase.functions.invoke('manage-teacher-account', {
+          body: { action: 'disable_login', memberId: id },
+        });
+      }
+    } catch {
+      // Proceed to delete member row even if auth cleanup fails
+    }
     const { error } = await supabase.from('unit_members').delete().eq('id', id);
     if (error) throw new Error(error.message);
+    return { data: await api.getAdminData() };
+  },
+
+  setTeacherPin: async (memberId: string, pin: string): Promise<{ data: AdminPortalData }> => {
+    const cleanPin = pin.trim();
+    if (cleanPin.length < 4 || cleanPin.length > 24) {
+      throw new Error('รหัสผ่านครูต้องมี 4–24 ตัวอักษร');
+    }
+    const { data: userCheck, error: userErr } = await supabase.auth.getUser();
+    if (userErr || !userCheck.user) {
+      await supabase.auth.signOut({ scope: 'local' });
+      throw new Error('เซสชันผู้ดูแลหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
+    }
+    const { data, error } = await supabase.functions.invoke('manage-teacher-account', {
+      body: { action: 'set_pin', memberId, pin: cleanPin },
+    });
+    if (error || (data && typeof data === 'object' && 'error' in data && data.error)) {
+      const msg =
+        data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+          ? data.error
+          : await extractFunctionError(error, 'ตั้งรหัสผ่านครูไม่สำเร็จ');
+      throw new Error(msg);
+    }
+    return { data: await api.getAdminData() };
+  },
+
+  disableTeacherLogin: async (memberId: string): Promise<{ data: AdminPortalData }> => {
+    const { data: userCheck, error: userErr } = await supabase.auth.getUser();
+    if (userErr || !userCheck.user) {
+      await supabase.auth.signOut({ scope: 'local' });
+      throw new Error('เซสชันผู้ดูแลหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
+    }
+    const { data, error } = await supabase.functions.invoke('manage-teacher-account', {
+      body: { action: 'disable_login', memberId },
+    });
+    if (error || (data && typeof data === 'object' && 'error' in data && data.error)) {
+      const msg =
+        data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+          ? data.error
+          : await extractFunctionError(error, 'ปิดสิทธิ์เข้าสู่ระบบครูไม่สำเร็จ');
+      throw new Error(msg);
+    }
     return { data: await api.getAdminData() };
   },
 

@@ -79,6 +79,7 @@ export interface UnitMember {
   fullName: string;
   position: string;
   photoUrl: string;
+  hasLogin: boolean;
   order: number;
   updatedAt: string;
   tasks: UnitTask[];
@@ -112,6 +113,16 @@ export interface PublicPortalData {
   calendarEvents: CalendarEvent[];
   units: PortalUnit[];
   usageStats: UsageStats;
+  updatedAt: string;
+}
+
+export type AuthRole = 'admin' | 'teacher' | null;
+
+export interface TeacherPortalData {
+  settings: PortalSettings;
+  unit: PortalUnit;
+  member: UnitMember;
+  groupTasks: UnitTask[];
   updatedAt: string;
 }
 

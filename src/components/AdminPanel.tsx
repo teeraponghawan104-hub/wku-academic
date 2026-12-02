@@ -1,5 +1,18 @@
 ﻿import React, { useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, Plus, Search } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Calendar,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FolderKanban,
+  Link2,
+  Plus,
+  Search,
+  Settings,
+  Users,
+} from 'lucide-react';
 import type { AdminPortalData, Category, PortalSettings, WorkItem } from '../types';
 import { analyzeDriveUrl, formatThaiDate, matchesSearchQuery } from '../lib/driveUtils';
 import { SchoolCrest, WorkIcon } from '../lib/icons';
@@ -65,8 +78,9 @@ export function AdminPanel({
     const hidden = data.items.length - published;
     const totalClicks = data.items.reduce((sum, i) => sum + (i.clicks || 0), 0);
     const sampleCount = data.items.filter((i) => i.isSample).length;
-    return { total: data.items.length, published, hidden, totalClicks, sampleCount };
-  }, [data.items]);
+    const totalMembers = data.units.reduce((sum, u) => sum + u.members.length, 0);
+    return { total: data.items.length, published, hidden, totalClicks, sampleCount, totalMembers };
+  }, [data.items, data.units]);
 
   const filteredItems = useMemo(() => {
     return data.items.filter((item) => {
@@ -272,9 +286,14 @@ export function AdminPanel({
               inverted
             />
             <div>
-              <h1 className="font-display text-[20px] leading-[28px] font-bold text-white sm:text-[22px]">
-                จัดการเมนูงานวิชาการ
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-[20px] leading-[28px] font-bold text-white sm:text-[22px]">
+                  จัดการระบบงานวิชาการ
+                </h1>
+                <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11.5px] font-medium text-white">
+                  ผู้ดูแลระบบ (Admin)
+                </span>
+              </div>
               <p className="text-[13px] leading-[18px] text-white/95">
                 {data.settings.schoolName}
               </p>
@@ -299,16 +318,31 @@ export function AdminPanel({
           </div>
         </div>
 
-        {/* Tab Bar */}
+        {/* Clean Tab Bar with Icons & Count Badges */}
         <div className="border-t border-white/15 bg-white text-[#1b1b1b]">
-          <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 sm:px-6">
+          <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-6">
             {[
-              { id: 'items' as const, label: 'รายการลิงก์' },
-              { id: 'units' as const, label: 'กลุ่มวิชาการและ 8 กลุ่มสาระ' },
-              { id: 'calendar' as const, label: 'ปฏิทินกิจกรรม' },
-              { id: 'categories' as const, label: 'หมวดหมู่งาน' },
-              { id: 'settings' as const, label: 'ข้อมูลโรงเรียนและรหัสผ่าน' },
-            ].map(({ id, label }) => {
+              { id: 'items' as const, label: 'รายการลิงก์', count: stats.total, icon: Link2 },
+              {
+                id: 'units' as const,
+                label: 'บุคลากรและรหัสครู',
+                count: stats.totalMembers,
+                icon: Users,
+              },
+              {
+                id: 'calendar' as const,
+                label: 'ปฏิทินกิจกรรม',
+                count: data.calendarEvents.length,
+                icon: Calendar,
+              },
+              {
+                id: 'categories' as const,
+                label: 'หมวดหมู่งาน',
+                count: data.categories.length,
+                icon: FolderKanban,
+              },
+              { id: 'settings' as const, label: 'ตั้งค่าระบบ', count: null, icon: Settings },
+            ].map(({ id, label, count, icon: Icon }) => {
               const active = activeTab === id;
               return (
                 <button
@@ -318,13 +352,23 @@ export function AdminPanel({
                     setActiveTab(id);
                     if (id === 'settings') setSettingsDraft(data.settings);
                   }}
-                  className={`shrink-0 cursor-pointer border-b-2 px-4 py-2.5 text-[14px] leading-[20px] font-medium transition-colors duration-150 ${
+                  className={`inline-flex shrink-0 cursor-pointer items-center gap-2 border-b-2 px-3.5 py-3 text-[14px] leading-[20px] font-medium transition-colors duration-150 ${
                     active
                       ? 'border-[#0058e0] text-[#0058e0]'
                       : 'border-transparent text-[#64748b] hover:text-[#1b1b1b]'
                   }`}
                 >
-                  {label}
+                  <Icon className="h-4 w-4" />
+                  <span>{label}</span>
+                  {count !== null && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11.5px] font-semibold ${
+                        active ? 'bg-[#e6f2ff] text-[#0058e0]' : 'bg-[#f1f5f9] text-[#64748b]'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -336,7 +380,7 @@ export function AdminPanel({
         {data.authInfo.isDefaultPassword && (
           <div className="flex flex-col items-start justify-between gap-2 rounded-xl border border-[#dce3ec] border-l-4 border-l-[#0058e0] bg-white p-4 text-[14px] leading-[20px] text-[#1b1b1b] sm:flex-row sm:items-center">
             <span>
-              ยังใช้รหัสผ่านเริ่มต้นอยู่ แนะนำให้เปลี่ยนรหัสผ่านใหม่ในแท็บ “ข้อมูลโรงเรียนและรหัสผ่าน”
+              ยังใช้รหัสผ่านเริ่มต้นอยู่ แนะนำให้เปลี่ยนรหัสผ่านใหม่ในแท็บ “ตั้งค่าระบบ”
             </span>
             <button
               type="button"
@@ -1069,45 +1113,26 @@ export function AdminPanel({
                 </div>
               </div>
 
-              <div className="space-y-3 rounded-xl border border-[#dce3ec] bg-white p-6">
-                <div className="border-b border-[#E6EDF7] pb-2">
-                  <h2 className="text-[16px] leading-[24px] font-semibold text-[#1b1b1b]">
-                    ตั้งค่าลิงก์เว็บไซต์ให้สั้นลง (โดเมนโรงเรียน / ลิงก์สั้น)
-                  </h2>
-                  <p className="mt-1 text-[13px] leading-[18px] text-[#64748b]">
-                    ระบบซ่อน <code className="font-semibold text-[#1b1b1b]">/admin</code> ออกจากแถบ URL ให้แล้ว
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-[#dce3ec] bg-[#f8fafc] p-3 text-[13px] leading-[20px]">
-                  <p className="font-semibold text-[#0058e0]">
-                    1. ใช้โดเมนโรงเรียน: academic.worakhun.ac.th
-                  </p>
-                  <p className="mt-1 text-[#475569]">
-                    ให้ผู้ดูแลโดเมนตั้ง DNS ดังนี้:
-                  </p>
-                  <div className="mt-1.5 space-y-0.5 font-mono text-[12px] text-[#1b1b1b]">
-                    <div>Type: <strong>CNAME</strong></div>
-                    <div>Name: <strong>academic</strong></div>
-                    <div>Target: <strong>teeraponghawan104-hub.github.io</strong></div>
+              <details className="rounded-xl border border-[#dce3ec] bg-white p-5">
+                <summary className="cursor-pointer text-[14.5px] font-semibold text-[#1b1b1b]">
+                  ตั้งค่าโดเมนโรงเรียน (สำหรับผู้ดูแลโดเมน)
+                </summary>
+                <div className="mt-3 space-y-3 border-t border-[#E6EDF7] pt-3">
+                  <div className="rounded-lg border border-[#dce3ec] bg-[#f8fafc] p-3 text-[13px] leading-[20px]">
+                    <p className="font-semibold text-[#0058e0]">
+                      เชื่อมต่อโดเมนโรงเรียน: academic.worakhun.ac.th
+                    </p>
+                    <p className="mt-1 text-[#475569]">
+                      ให้ผู้ดูแลโดเมนตั้ง DNS (CNAME) ดังนี้:
+                    </p>
+                    <div className="mt-1.5 space-y-0.5 font-mono text-[12px] text-[#1b1b1b]">
+                      <div>Type: <strong>CNAME</strong></div>
+                      <div>Name: <strong>academic</strong></div>
+                      <div>Target: <strong>cname.vercel-dns.com</strong></div>
+                    </div>
                   </div>
                 </div>
-
-                <div className="rounded-lg border border-[#dce3ec] bg-[#f8fafc] p-3 text-[13px] leading-[20px]">
-                  <p className="font-semibold text-[#0058e0]">
-                    2. ลิงก์สั้นฟรี: worakhun-academic.vercel.app
-                  </p>
-                  <a
-                    href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fteeraponghawan104-hub%2Fworakhun-academic&project-name=worakhun-academic"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0058e0] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#0044b3]"
-                  >
-                    <span>เปิดใช้บน Vercel ใน 1 คลิก</span>
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                </div>
-              </div>
+              </details>
             </div>
           </div>
         )}
