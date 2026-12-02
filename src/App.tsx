@@ -73,7 +73,8 @@ export function App() {
   const loadPublicData = useCallback(async () => {
     const portal = await api.getPortal();
     setPublicData(portal);
-    document.title = `${portal.settings.departmentName} — ${portal.settings.schoolName}`;
+    const shortName = portal.settings.schoolShortName || 'ว.ค.อ.';
+    document.title = `${portal.settings.departmentName} ${portal.settings.schoolName} (${shortName})`;
   }, []);
 
   const loadAdminSession = useCallback(async () => {

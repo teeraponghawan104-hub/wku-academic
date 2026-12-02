@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://teeraponghawan104-hub.github.io/worakhun-academic/sitemap.xml
+Sitemap: https://wku-academic.vercel.app/sitemap.xml
