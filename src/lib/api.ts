@@ -821,8 +821,10 @@ export const api = {
     });
     if (updateErr) throw new Error(updateErr.message);
 
-    // Keep admin-visible teacher PIN directory in sync (RLS-protected SECURITY DEFINER RPC)
-    await supabase.rpc('sync_own_teacher_pin', { p_pin: cleanNew });
+    // Keep admin-visible teacher PIN directory in sync via verified Edge Function
+    await supabase.functions.invoke('manage-teacher-account', {
+      body: { action: 'sync_own_pin', pin: cleanNew },
+    });
     return { ok: true };
   },
 
