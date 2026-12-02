@@ -522,19 +522,22 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
 
                 <div>
                   <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
-                    ตำแหน่ง / หน้าที่ดูแล
+                    ตำแหน่ง / หน้าที่ดูแล (พิมพ์แยกบรรทัดเป็นหัวข้อ • ได้)
                   </label>
-                  <input
-                    type="text"
+                  <textarea
+                    rows={4}
                     value={memberPosition}
                     onChange={(e) => setMemberPosition(e.target.value)}
                     placeholder={
                       section === 'academic'
-                        ? 'เช่น รองผู้อำนวยการฝ่ายวิชาการ / หัวหน้างานวัดผล'
-                        : 'เช่น หัวหน้ากลุ่มสาระฯ / ครูชำนาญการ'
+                        ? 'งานทะเบียน\nงานตรวจสอบวุฒิการศึกษา\nงานประเมินสมรรถนะสำคัญของผู้เรียน'
+                        : 'หัวหน้ากลุ่มสาระฯ\nครูประจำวิชา'
                     }
-                    className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[14.5px] focus:border-[#0058e0] focus:outline-none"
+                    className="w-full rounded-xl border border-[#cbd5e1] bg-white p-3 text-[14px] leading-relaxed focus:border-[#0058e0] focus:outline-none"
                   />
+                  <p className="mt-1 text-[12px] text-[#64748b]">
+                    กด Enter ขึ้นบรรทัดใหม่ทีละข้อ ระบบจะแสดงเป็นหัวข้อจุด (•) ให้อัตโนมัติ
+                  </p>
                 </div>
 
                 <button
@@ -581,10 +584,29 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                             <p className="truncate text-[14px] font-semibold text-[#1b1b1b]">
                               {member.fullName}
                             </p>
-                            <p className="truncate text-[12.5px] text-[#0058e0]">
-                              {member.position || 'ไม่ได้ระบุตำแหน่ง'}
-                            </p>
-                            <p className="text-[11.5px] text-[#64748b]">
+                            {member.position ? (
+                              member.position.includes('\n') ? (
+                                <ul className="mt-0.5 space-y-0.5 text-[12px] text-[#0058e0]">
+                                  {member.position
+                                    .split(/\r?\n/)
+                                    .map((line) => line.replace(/^[•\-*\s]+/, '').trim())
+                                    .filter(Boolean)
+                                    .map((line, i) => (
+                                      <li key={i} className="flex items-start gap-1.5">
+                                        <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#1b1b1b]" />
+                                        <span className="leading-snug">{line}</span>
+                                      </li>
+                                    ))}
+                                </ul>
+                              ) : (
+                                <p className="truncate text-[12.5px] text-[#0058e0]">
+                                  {member.position}
+                                </p>
+                              )
+                            ) : (
+                              <p className="text-[12.5px] text-[#64748b]">ไม่ได้ระบุตำแหน่ง</p>
+                            )}
+                            <p className="mt-0.5 text-[11.5px] text-[#64748b]">
                               รับผิดชอบ {member.tasks.length} งาน
                             </p>
                           </div>

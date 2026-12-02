@@ -153,6 +153,64 @@ function eventOverlapsDate(evt: CalendarEvent, isoDate: string): boolean {
   return isoDate >= start && isoDate <= end;
 }
 
+function parsePositionLines(position?: string): string[] {
+  if (!position) return [];
+  return position
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[•\-*\s]+/, '').trim())
+    .filter(Boolean);
+}
+
+function MemberPositionList({
+  position,
+  variant = 'sidebar',
+}: {
+  position?: string;
+  variant?: 'sidebar' | 'card' | 'modal';
+}) {
+  const lines = parsePositionLines(position);
+  if (lines.length === 0) return null;
+
+  if (lines.length === 1) {
+    return (
+      <span
+        className={`block leading-snug text-[#0058e0] ${
+          variant === 'modal'
+            ? 'mt-1 text-[14px] font-medium'
+            : variant === 'card'
+              ? 'mt-0.5 text-[12.5px]'
+              : 'truncate text-[12px]'
+        }`}
+      >
+        {lines[0]}
+      </span>
+    );
+  }
+
+  return (
+    <ul
+      className={`text-left ${
+        variant === 'modal'
+          ? 'mt-2 inline-block space-y-1.5 text-[14px] font-medium text-[#1b1b1b]'
+          : variant === 'card'
+            ? 'mt-1 space-y-1 text-[12.5px] text-[#1b1b1b]'
+            : 'mt-1 space-y-0.5 text-[11.5px] text-[#1b1b1b]'
+      }`}
+    >
+      {lines.map((line, i) => (
+        <li key={i} className="flex items-start gap-1.5 leading-snug">
+          <span
+            className={`shrink-0 rounded-full bg-[#1b1b1b] ${
+              variant === 'modal' ? 'mt-[7px] h-2 w-2' : 'mt-[5px] h-1.5 w-1.5'
+            }`}
+          />
+          <span>{line}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function TaskLinkRow({ task }: { task: UnitTask }) {
   const iconSrc = resolveMediaUrl(task.iconImageUrl);
   const inner = (
@@ -968,7 +1026,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                           title="คลิกดูรายละเอียดและงานที่รับผิดชอบ"
                           className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-[#eff6ff]"
                         >
-                          <span className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[#cbd5e1] bg-[#f1f5f9]">
+                          <span className="h-12 w-12 shrink-0 self-start overflow-hidden rounded-full border border-[#cbd5e1] bg-[#f1f5f9]">
                             {photoSrc ? (
                               <img
                                 src={photoSrc}
@@ -985,13 +1043,9 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                             <span className="block truncate text-[13.5px] leading-snug font-semibold text-[#1b1b1b] group-hover:text-[#0058e0]">
                               {member.fullName}
                             </span>
-                            {member.position && (
-                              <span className="block truncate text-[12px] leading-snug text-[#0058e0]">
-                                {member.position}
-                              </span>
-                            )}
+                            <MemberPositionList position={member.position} variant="sidebar" />
                             {member.tasks.length > 0 && (
-                              <span className="mt-0.5 inline-block rounded bg-[#e6f2ff] px-1.5 py-0.5 text-[10.5px] font-medium text-[#0058e0]">
+                              <span className="mt-1 inline-block rounded bg-[#e6f2ff] px-1.5 py-0.5 text-[10.5px] font-medium text-[#0058e0]">
                                 ดูงานรับผิดชอบ ({member.tasks.length})
                               </span>
                             )}
@@ -1128,7 +1182,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                                       }
                                       className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-[#e2e8f0] bg-white p-2 text-left transition-colors hover:border-[#0058e0] hover:bg-[#eff6ff]"
                                     >
-                                      <span className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-[#cbd5e1] bg-[#f1f5f9]">
+                                      <span className="h-10 w-10 shrink-0 self-start overflow-hidden rounded-full border border-[#cbd5e1] bg-[#f1f5f9]">
                                         {pSrc ? (
                                           <img
                                             src={pSrc}
@@ -1145,11 +1199,10 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                                         <span className="block truncate text-[13px] font-semibold text-[#1b1b1b] group-hover:text-[#0058e0]">
                                           {member.fullName}
                                         </span>
-                                        {member.position && (
-                                          <span className="block truncate text-[11.5px] text-[#0058e0]">
-                                            {member.position}
-                                          </span>
-                                        )}
+                                        <MemberPositionList
+                                          position={member.position}
+                                          variant="sidebar"
+                                        />
                                       </span>
                                       <ChevronRight className="h-4 w-4 shrink-0 text-[#94a3b8] group-hover:text-[#0058e0]" />
                                     </button>
@@ -1497,8 +1550,8 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                           key={member.id}
                           className="rounded-xl border border-[#dce3ec] bg-[#f8fafc] p-3"
                         >
-                          <div className="flex items-center gap-3">
-                            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-[#cbd5e1] bg-white">
+                          <div className="flex items-start gap-3">
+                            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full border border-[#cbd5e1] bg-white">
                               {pSrc ? (
                                 <img
                                   src={pSrc}
@@ -1511,15 +1564,11 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                                 </div>
                               )}
                             </div>
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1">
                               <p className="text-[14.5px] font-semibold text-[#1b1b1b]">
                                 {member.fullName}
                               </p>
-                              {member.position && (
-                                <p className="mt-0.5 text-[12.5px] text-[#0058e0]">
-                                  {member.position}
-                                </p>
-                              )}
+                              <MemberPositionList position={member.position} variant="card" />
                             </div>
                           </div>
                           {member.tasks.length > 0 && (
@@ -1581,7 +1630,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
             </div>
             <div className="space-y-4 p-5">
               <div className="flex flex-col items-center text-center">
-                <div className="h-32 w-32 overflow-hidden rounded-2xl border-2 border-[#0099ff] bg-[#f1f5f9] shadow-sm">
+                <div className="h-32 w-32 overflow-hidden rounded-full border-2 border-[#0099ff] bg-[#f1f5f9] shadow-sm">
                   {resolveMediaUrl(selectedMemberModal.member.photoUrl) ? (
                     <img
                       src={resolveMediaUrl(selectedMemberModal.member.photoUrl)}
@@ -1597,11 +1646,10 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                 <h3 className="mt-3 text-[18px] font-bold text-[#1b1b1b]">
                   {selectedMemberModal.member.fullName}
                 </h3>
-                {selectedMemberModal.member.position && (
-                  <p className="mt-0.5 text-[13.5px] font-medium text-[#0058e0]">
-                    {selectedMemberModal.member.position}
-                  </p>
-                )}
+                <MemberPositionList
+                  position={selectedMemberModal.member.position}
+                  variant="modal"
+                />
               </div>
 
               <div>
