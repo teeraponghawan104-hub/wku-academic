@@ -98,12 +98,20 @@ export interface PortalUnit {
   tasks: UnitTask[];
 }
 
+export interface UsageStats {
+  todayPageViews: number;
+  todayVisitors: number;
+  totalPageViews: number;
+  totalVisitors: number;
+}
+
 export interface PublicPortalData {
   settings: PortalSettings;
   categories: Category[];
   items: WorkItem[];
   calendarEvents: CalendarEvent[];
   units: PortalUnit[];
+  usageStats: UsageStats;
   updatedAt: string;
 }
 

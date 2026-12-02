@@ -354,30 +354,37 @@ export function AdminPanel({
         {/* ================= TAB 1: WORK ITEMS ================= */}
         {activeTab === 'items' && (
           <div className="space-y-4">
-            {/* 4 Compact Stat Cards */}
+            {/* 4 Compact Stat Cards (Live Usage + Menu Counts) */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-xl border border-[#dce3ec] bg-white p-4 shadow-2xs">
-                <p className="text-xs font-medium text-[#64748b]">เมนูทั้งหมด</p>
+                <p className="text-xs font-medium text-[#64748b]">เข้าชมวันนี้ / สะสม</p>
+                <p className="font-display mt-1 text-2xl font-bold text-[#0058e0]">
+                  {(data.usageStats?.todayPageViews ?? 0).toLocaleString()}
+                  <span className="ml-1.5 text-sm font-medium text-[#64748b]">
+                    / {(data.usageStats?.totalPageViews ?? 0).toLocaleString()}
+                  </span>
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#dce3ec] bg-white p-4 shadow-2xs">
+                <p className="text-xs font-medium text-[#64748b]">ผู้เยี่ยมชมทั้งหมด</p>
+                <p className="font-display mt-1 text-2xl font-bold text-[#0f6741]">
+                  {(data.usageStats?.totalVisitors ?? 0).toLocaleString()}
+                  <span className="ml-1 text-sm font-normal text-[#64748b]">คน</span>
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#dce3ec] bg-white p-4 shadow-2xs">
+                <p className="text-xs font-medium text-[#64748b]">เมนูทั้งหมด (แสดง/ซ่อน)</p>
                 <p className="font-display mt-1 text-2xl font-bold text-[#1b1b1b]">
                   {stats.total}
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#dce3ec] bg-white p-4 shadow-2xs">
-                <p className="text-xs font-medium text-[#64748b]">แสดงบนหน้าเว็บ</p>
-                <p className="font-display mt-1 text-2xl font-bold text-[#0058e0]">
-                  {stats.published}
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#dce3ec] bg-white p-4 shadow-2xs">
-                <p className="text-xs font-medium text-[#64748b]">ซ่อนอยู่</p>
-                <p className="font-display mt-1 text-2xl font-bold text-[#47608E]">
-                  {stats.hidden}
+                  <span className="ml-1.5 text-sm font-normal text-[#64748b]">
+                    ({stats.published}/{stats.hidden})
+                  </span>
                 </p>
               </div>
               <div className="rounded-xl border border-[#F5C43D]/70 bg-[#FFFBEB] p-4 shadow-2xs">
-                <p className="text-xs font-medium text-[#92400E]">ยอดคลิกสะสม</p>
+                <p className="text-xs font-medium text-[#92400E]">ยอดคลิกเอกสารสะสม</p>
                 <p className="font-display mt-1 text-2xl font-bold text-[#B45309]">
-                  {stats.totalClicks}
+                  {stats.totalClicks.toLocaleString()}
                 </p>
               </div>
             </div>

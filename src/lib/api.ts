@@ -8,6 +8,7 @@ import type {
   UnitMember,
   UnitTask,
   UnitType,
+  UsageStats,
   WorkItem,
 } from '../types';
 import { supabase } from './supabase';
@@ -58,8 +59,15 @@ interface WorkItemRow {
   is_published: boolean;
   is_sample: boolean;
   base_clicks: number;
+  click_count: number | null;
   sort_order: number;
   updated_at: string;
+}
+
+interface DailyVisitRow {
+  visit_date: string;
+  page_views: number;
+  unique_visitors: number;
 }
 
 interface CalendarEventRow {
@@ -141,7 +149,7 @@ function mapCategory(row: CategoryRow): Category {
   };
 }
 
-function mapWorkItem(row: WorkItemRow, clickExtras = 0): WorkItem {
+function mapWorkItem(row: WorkItemRow): WorkItem {
   return {
     id: row.id,
     code: row.code,
@@ -157,11 +165,52 @@ function mapWorkItem(row: WorkItemRow, clickExtras = 0): WorkItem {
     badge: row.badge,
     isPublished: row.is_published,
     isSample: row.is_sample,
-    clicks: (row.base_clicks || 0) + clickExtras,
+    clicks: row.click_count ?? row.base_clicks ?? 0,
     order: row.sort_order,
     updatedAt: row.updated_at,
   };
 }
+
+function getBangkokTodayIso(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Bangkok',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function computeUsageStats(rows: DailyVisitRow[]): UsageStats {
+  const today = getBangkokTodayIso();
+  let todayPageViews = 0;
+  let todayVisitors = 0;
+  let totalPageViews = 0;
+  let totalVisitors = 0;
+
+  for (const row of rows) {
+    const pv = row.page_views || 0;
+    const uv = row.unique_visitors || 0;
+    totalPageViews += pv;
+    totalVisitors += uv;
+    if (row.visit_date === today) {
+      todayPageViews += pv;
+      todayVisitors += uv;
+    }
+  }
+
+  return {
+    todayPageViews,
+    todayVisitors,
+    totalPageViews,
+    totalVisitors,
+  };
+}
+
+let visitRecordedForLoad = false;
 
 function mapCalendarEvent(row: CalendarEventRow): CalendarEvent {
   return {
@@ -328,6 +377,12 @@ export const api = {
       throw new Error('ขนาดรูปภาพต้องไม่เกิน 5 MB');
     }
 
+    const { data: userCheck, error: userErr } = await supabase.auth.getUser();
+    if (userErr || !userCheck.user) {
+      await supabase.auth.signOut({ scope: 'local' });
+      throw new Error('เซสชันผู้ดูแลระบบหมดอายุ กรุณากด “ออกจากระบบ” แล้วเข้าสู่ระบบใหม่อีกครั้ง');
+    }
+
     const { blob, ext, contentType } = await optimizeImageForUpload(file);
     const safeFolder = folder.replace(/[^a-z0-9-_]/gi, '') || 'general';
     const filePath = `${safeFolder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
@@ -337,6 +392,9 @@ export const api = {
       .upload(filePath, blob, { upsert: true, contentType });
 
     if (error) {
+      if (error.message.toLowerCase().includes('row-level security')) {
+        throw new Error('ไม่มีสิทธิ์อัปโหลด (เซสชันอาจหมดอายุ) กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่อีกครั้ง');
+      }
       throw new Error(`อัปโหลดรูปภาพไม่สำเร็จ: ${error.message}`);
     }
 
@@ -344,33 +402,56 @@ export const api = {
     return data.publicUrl;
   },
 
+  recordVisit: async (): Promise<void> => {
+    if (visitRecordedForLoad) return;
+    visitRecordedForLoad = true;
+    let isNewVisitor = true;
+    try {
+      const key = 'wku_academic_visitor_counted';
+      if (window.sessionStorage.getItem(key)) {
+        isNewVisitor = false;
+      } else {
+        window.sessionStorage.setItem(key, '1');
+      }
+    } catch {
+      isNewVisitor = true;
+    }
+
+    try {
+      await supabase
+        .from('portal_visit_logs')
+        .insert({ is_new_visitor: isNewVisitor });
+    } catch {
+      // Never block portal rendering if stats recording fails
+    }
+  },
+
   getPortal: async (): Promise<PublicPortalData> => {
-    const [settingsRes, categoriesRes, itemsRes, eventsRes, unitsRes, membersRes, tasksRes] =
-      await Promise.all([
-        supabase.from('portal_settings').select('*').eq('id', 1).single(),
-        supabase.from('categories').select('*').order('sort_order', { ascending: true }),
-        supabase
-          .from('work_items')
-          .select('*')
-          .eq('is_published', true)
-          .order('sort_order', { ascending: true }),
-        supabase
-          .from('calendar_events')
-          .select('*')
-          .order('event_date', { ascending: true }),
-        supabase
-          .from('portal_units')
-          .select('*')
-          .order('sort_order', { ascending: true }),
-        supabase
-          .from('unit_members')
-          .select('*')
-          .order('sort_order', { ascending: true }),
-        supabase
-          .from('unit_tasks')
-          .select('*')
-          .order('sort_order', { ascending: true }),
-      ]);
+    await api.recordVisit();
+
+    const [
+      settingsRes,
+      categoriesRes,
+      itemsRes,
+      eventsRes,
+      unitsRes,
+      membersRes,
+      tasksRes,
+      visitsRes,
+    ] = await Promise.all([
+      supabase.from('portal_settings').select('*').eq('id', 1).single(),
+      supabase.from('categories').select('*').order('sort_order', { ascending: true }),
+      supabase
+        .from('work_items')
+        .select('*')
+        .eq('is_published', true)
+        .order('sort_order', { ascending: true }),
+      supabase.from('calendar_events').select('*').order('event_date', { ascending: true }),
+      supabase.from('portal_units').select('*').order('sort_order', { ascending: true }),
+      supabase.from('unit_members').select('*').order('sort_order', { ascending: true }),
+      supabase.from('unit_tasks').select('*').order('sort_order', { ascending: true }),
+      supabase.from('portal_daily_visits').select('visit_date, page_views, unique_visitors'),
+    ]);
 
     if (settingsRes.error) throw new Error(settingsRes.error.message);
     if (categoriesRes.error) throw new Error(categoriesRes.error.message);
@@ -386,6 +467,7 @@ export const api = {
     const unitRows = (unitsRes.data || []) as PortalUnitRow[];
     const memberRows = (membersRes.data || []) as UnitMemberRow[];
     const taskRows = (tasksRes.data || []) as UnitTaskRow[];
+    const visitRows = (visitsRes.data || []) as DailyVisitRow[];
 
     const latestUpdate =
       [
@@ -401,9 +483,10 @@ export const api = {
     return {
       settings: mapSettings(settingsRow),
       categories: ((categoriesRes.data || []) as CategoryRow[]).map(mapCategory),
-      items: itemRows.map((row) => mapWorkItem(row, 0)),
+      items: itemRows.map(mapWorkItem),
       calendarEvents: eventRows.map(mapCalendarEvent),
       units: mapUnits(unitRows, memberRows, taskRows),
+      usageStats: computeUsageStats(visitRows),
       updatedAt: latestUpdate,
     };
   },
@@ -421,7 +504,18 @@ export const api = {
       supabase.from('portal_settings').select('is_default_password').eq('id', 1).single(),
     ]);
 
-    const user = sessionData.session?.user;
+    let user = sessionData.session?.user ?? null;
+    if (user) {
+      // Verify session is still active on server (prevents stale/revoked JWT from staying in AdminPanel)
+      const { data: verified, error: verifyErr } = await supabase.auth.getUser();
+      if (verifyErr || !verified.user) {
+        await supabase.auth.signOut({ scope: 'local' });
+        user = null;
+      } else {
+        user = verified.user;
+      }
+    }
+
     let isAdmin = false;
     if (user) {
       const { data: adminRow } = await supabase
@@ -459,7 +553,7 @@ export const api = {
       .maybeSingle();
 
     if (!adminRow) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' });
       throw new Error('บัญชีนี้ไม่มีสิทธิ์เข้าใช้งานระบบแอดมิน');
     }
 
@@ -476,7 +570,7 @@ export const api = {
   },
 
   logout: () => {
-    void supabase.auth.signOut();
+    void supabase.auth.signOut({ scope: 'local' });
   },
 
   getAdminData: async (): Promise<AdminPortalData> => {
@@ -485,21 +579,21 @@ export const api = {
       settingsRes,
       categoriesRes,
       itemsRes,
-      clicksRes,
       eventsRes,
       unitsRes,
       membersRes,
       tasksRes,
+      visitsRes,
     ] = await Promise.all([
       supabase.auth.getUser(),
       supabase.from('portal_settings').select('*').eq('id', 1).single(),
       supabase.from('categories').select('*').order('sort_order', { ascending: true }),
       supabase.from('work_items').select('*').order('sort_order', { ascending: true }),
-      supabase.from('work_item_clicks').select('item_id'),
       supabase.from('calendar_events').select('*').order('event_date', { ascending: true }),
       supabase.from('portal_units').select('*').order('sort_order', { ascending: true }),
       supabase.from('unit_members').select('*').order('sort_order', { ascending: true }),
       supabase.from('unit_tasks').select('*').order('sort_order', { ascending: true }),
+      supabase.from('portal_daily_visits').select('visit_date, page_views, unique_visitors'),
     ]);
 
     if (settingsRes.error) throw new Error(settingsRes.error.message);
@@ -510,17 +604,13 @@ export const api = {
     if (membersRes.error) throw new Error(membersRes.error.message);
     if (tasksRes.error) throw new Error(tasksRes.error.message);
 
-    const clickCounts = new Map<string, number>();
-    for (const row of (clicksRes.data || []) as { item_id: string }[]) {
-      clickCounts.set(row.item_id, (clickCounts.get(row.item_id) || 0) + 1);
-    }
-
     const settingsRow = settingsRes.data as SettingsRow;
     const itemRows = (itemsRes.data || []) as WorkItemRow[];
     const eventRows = (eventsRes.data || []) as CalendarEventRow[];
     const unitRows = (unitsRes.data || []) as PortalUnitRow[];
     const memberRows = (membersRes.data || []) as UnitMemberRow[];
     const taskRows = (tasksRes.data || []) as UnitTaskRow[];
+    const visitRows = (visitsRes.data || []) as DailyVisitRow[];
 
     const latestUpdate =
       [
@@ -536,9 +626,10 @@ export const api = {
     return {
       settings: mapSettings(settingsRow),
       categories: ((categoriesRes.data || []) as CategoryRow[]).map(mapCategory),
-      items: itemRows.map((row) => mapWorkItem(row, clickCounts.get(row.id) || 0)),
+      items: itemRows.map(mapWorkItem),
       calendarEvents: eventRows.map(mapCalendarEvent),
       units: mapUnits(unitRows, memberRows, taskRows),
+      usageStats: computeUsageStats(visitRows),
       authInfo: {
         username: formatUsername(userData.user?.email),
         isDefaultPassword: Boolean(settingsRow.is_default_password),

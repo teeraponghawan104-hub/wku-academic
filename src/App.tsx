@@ -130,6 +130,7 @@ export function App() {
       items: next.items.filter((i) => i.isPublished),
       calendarEvents: next.calendarEvents,
       units: next.units,
+      usageStats: next.usageStats,
       updatedAt: next.updatedAt,
     });
   };

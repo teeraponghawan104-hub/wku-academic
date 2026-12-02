@@ -201,9 +201,18 @@ function TaskLinkRow({ task }: { task: UnitTask }) {
 }
 
 export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => {
-  const { settings, categories, items, calendarEvents = [], units = [], updatedAt } = data;
+  const {
+    settings,
+    categories,
+    items,
+    calendarEvents = [],
+    units = [],
+    usageStats,
+    updatedAt,
+  } = data;
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [sessionClickDelta, setSessionClickDelta] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Right sidebar interactive UI states (read-only browsing)
@@ -397,6 +406,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
   };
 
   const handleOpenItem = (item: WorkItem) => {
+    setSessionClickDelta((c) => c + 1);
     void api.trackClick(item.id);
   };
 
@@ -630,36 +640,40 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
             </div>
           </section>
 
-          {/* Box 3: สถิติระบบงานวิชาการ */}
+          {/* Box 3: สถิติระบบงานวิชาการ (นับจริงจากฐานข้อมูล) */}
           <section className="overflow-hidden rounded-[10px] border border-[#dce3ec] bg-white">
             <h2 className="bg-[#386188] px-3 py-2 text-center text-[18px] font-medium text-white">
-              สถิติระบบงานวิชาการ
+              สถิติการเข้าใช้งาน
             </h2>
             <div className="divide-y divide-black/10 p-3 text-[13px]">
               <div className="flex items-center justify-between py-1.5">
-                <span className="text-[#475569]">ปีการศึกษา</span>
-                <span className="font-medium text-[#003399]">
-                  {settings.academicYear || '2569'}
+                <span className="text-[#475569]">เข้าชมวันนี้</span>
+                <span className="font-semibold text-[#0058e0]">
+                  {(usageStats?.todayPageViews ?? 0).toLocaleString()} ครั้ง
                 </span>
               </div>
               <div className="flex items-center justify-between py-1.5">
-                <span className="text-[#475569]">หมวดหมู่งาน</span>
-                <span className="font-medium text-[#003399]">{categories.length} หมวด</span>
-              </div>
-              <div className="flex items-center justify-between py-1.5">
-                <span className="text-[#475569]">รายการเอกสาร</span>
-                <span className="font-medium text-[#003399]">{activeItems.length} รายการ</span>
-              </div>
-              <div className="flex items-center justify-between py-1.5">
-                <span className="text-[#475569]">กิจกรรมในปฏิทิน</span>
-                <span className="font-medium text-[#003399]">
-                  {calendarEvents.length} กิจกรรม
+                <span className="text-[#475569]">ผู้เยี่ยมชมทั้งหมด</span>
+                <span className="font-semibold text-[#003399]">
+                  {(usageStats?.totalVisitors ?? 0).toLocaleString()} คน
                 </span>
               </div>
               <div className="flex items-center justify-between py-1.5">
-                <span className="text-[#475569]">เปิดใช้งานสะสม</span>
+                <span className="text-[#475569]">ยอดเข้าชมหน้าเว็บ</span>
+                <span className="font-semibold text-[#003399]">
+                  {(usageStats?.totalPageViews ?? 0).toLocaleString()} ครั้ง
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-[#475569]">เปิดเอกสารสะสม</span>
+                <span className="font-semibold text-[#0f6741]">
+                  {(totalClicks + sessionClickDelta).toLocaleString()} ครั้ง
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-[#475569]">รายการเอกสาร / กิจกรรม</span>
                 <span className="font-medium text-[#003399]">
-                  {totalClicks.toLocaleString()} ครั้ง
+                  {activeItems.length} งาน • {calendarEvents.length} กิจกรรม
                 </span>
               </div>
               <div className="flex items-center justify-between py-1.5">
