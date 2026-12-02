@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { AdminPortalData, PortalUnit, UnitMember, UnitTask } from '../types';
 import { api } from '../lib/api';
+import { PortalIcon, SubjectGroupIcon } from '../lib/icons';
 import { ImageUploadField } from './ImageUploadField';
 
 interface AdminUnitsTabProps {
@@ -308,15 +309,10 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                   <img
                     src={group.iconImageUrl}
                     alt={group.shortName}
-                    className="h-9 w-9 shrink-0 rounded-lg border border-[#cbd5e1] object-cover"
+                    className="h-9 w-9 shrink-0 object-contain"
                   />
                 ) : (
-                  <span
-                    style={{ backgroundColor: group.color || '#0058e0' }}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[13px] font-bold text-white"
-                  >
-                    {idx + 1}
-                  </span>
+                  <SubjectGroupIcon groupId={group.id} className="h-9 w-9" />
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13.5px] font-semibold text-[#1b1b1b]">
@@ -770,12 +766,10 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                               <img
                                 src={task.iconImageUrl}
                                 alt={task.title}
-                                className="h-9 w-9 shrink-0 rounded-lg border border-[#cbd5e1] bg-white object-cover"
+                                className="h-9 w-9 shrink-0 object-contain"
                               />
                             ) : (
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e6f2ff] text-[#0058e0]">
-                                <Briefcase className="h-4 w-4" />
-                              </div>
+                              <PortalIcon variant="task-doc" className="h-9 w-9" />
                             )}
                             <div className="min-w-0">
                               <p className="text-[14px] font-semibold text-[#1b1b1b]">

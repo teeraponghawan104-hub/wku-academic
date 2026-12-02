@@ -496,15 +496,15 @@ export function AdminPanel({
 
                         <td className="px-4 py-4 align-top">
                           <div className="flex items-start gap-3">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#dce3ec] bg-[#e6f2ff] text-[#0058e0]">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl">
                               {item.iconImageUrl ? (
                                 <img
                                   src={item.iconImageUrl}
                                   alt={item.title}
-                                  className="h-full w-full object-cover"
+                                  className="h-full w-full object-contain"
                                 />
                               ) : (
-                                <WorkIcon name={item.icon} className="h-4 w-4" />
+                                <WorkIcon name={item.icon} className="h-9 w-9" />
                               )}
                             </div>
                             <div className="min-w-0">

@@ -7,21 +7,22 @@ import {
   ChevronRight,
   Clock,
   ExternalLink,
-  FileEdit,
-  FolderOpen,
-  Layers,
   MapPin,
   Maximize2,
   Search,
   SearchX,
-  ShieldCheck,
   User,
-  Users,
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatThaiDate, matchesSearchQuery } from '../lib/driveUtils';
-import { SchoolCrest, WorkIcon } from '../lib/icons';
+import {
+  CategoryIcon,
+  PortalIcon,
+  SchoolCrest,
+  SubjectGroupIcon,
+  WorkIcon,
+} from '../lib/icons';
 import type {
   CalendarEvent,
   Category,
@@ -222,9 +223,7 @@ function TaskLinkRow({ task }: { task: UnitTask }) {
           className="mt-0.5 h-6 w-6 shrink-0 object-contain"
         />
       ) : (
-        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] bg-[#e6f2ff] text-[#0058e0]">
-          <Briefcase className="h-3 w-3" />
-        </span>
+        <PortalIcon variant="task-doc" className="mt-0.5 h-6 w-6" />
       )}
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-1">
@@ -621,9 +620,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                   }`}
                 >
                   <span className="flex items-center gap-2">
-                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] bg-[#0058e0] text-white">
-                      <FolderOpen className="h-3.5 w-3.5" />
-                    </span>
+                    <PortalIcon variant="all-docs" className="h-6 w-6" />
                     <span>งานวิชาการทั้งหมด</span>
                   </span>
                   <span className="text-xs text-[#64748b]">({activeItems.length})</span>
@@ -632,7 +629,6 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
               {categories.map((cat, idx) => {
                 const count = categoryCounts.get(cat.id) ?? 0;
                 const active = !isSearching && selectedCategory === cat.id;
-                const color = BANNER_COLORS[idx % BANNER_COLORS.length];
                 const catIconSrc = resolveMediaUrl(cat.iconImageUrl);
                 return (
                   <li key={cat.id}>
@@ -654,12 +650,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                             className="h-6 w-6 shrink-0 object-contain"
                           />
                         ) : (
-                          <span
-                            style={{ backgroundColor: color }}
-                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[10px] font-bold text-white"
-                          >
-                            {idx + 1}
-                          </span>
+                          <CategoryIcon categoryId={cat.id} index={idx} className="h-6 w-6" />
                         )}
                         <span className="truncate">{cat.name}</span>
                       </span>
@@ -801,7 +792,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                             className="mt-0.5 h-5 w-5 shrink-0 object-contain"
                           />
                         ) : (
-                          <FileEdit className="mt-1 h-4 w-4 shrink-0 text-[#386188]" />
+                          <PortalIcon variant="news-pin" className="mt-0.5 h-5 w-5" />
                         )}
                         <span className="flex-1">
                           <span className="font-medium group-hover:underline">
@@ -899,12 +890,13 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                             <img
                               src={iconSrc}
                               alt={item.title}
-                              className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)] transition-transform group-hover:scale-105"
+                              className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform group-hover:scale-105"
                             />
                           ) : (
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-white/18 backdrop-blur-[1px] transition-transform group-hover:scale-105">
-                              <WorkIcon name={item.icon} className="h-5 w-5 text-white" />
-                            </div>
+                            <WorkIcon
+                              name={item.icon}
+                              className="h-11 w-11 drop-shadow-[0_2px_4px_rgba(0,0,0,0.28)] transition-transform group-hover:scale-105"
+                            />
                           )}
                         </div>
                       </div>
@@ -955,11 +947,9 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
           <button
             type="button"
             onClick={onOpenAdmin}
-            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-full border-2 border-[#0077cc] bg-white px-4 py-2.5 text-left shadow-xs transition-colors hover:bg-[#f0f7ff]"
+            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-full border-2 border-[#0077cc] bg-white px-4 py-2 text-left shadow-xs transition-colors hover:bg-[#f0f7ff]"
           >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#e6f2ff] text-[#0058e0]">
-              <ShieldCheck className="h-6 w-6" />
-            </span>
+            <PortalIcon variant="admin-login" className="h-12 w-12" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[16px] leading-tight font-bold text-[#1b1b1b]">
                 เข้าสู่ระบบผู้ดูแล
@@ -989,9 +979,10 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                     className="h-10 w-10 shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)]"
                   />
                 ) : (
-                  <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-white/18">
-                    <Users className="h-5 w-5 text-white" />
-                  </span>
+                  <PortalIcon
+                    variant="academic-default"
+                    className="h-9 w-9 drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)]"
+                  />
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] leading-tight font-semibold">
@@ -1097,9 +1088,10 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                 onClick={() => setSubjectDropdownOpen((prev) => !prev)}
                 className="flex w-full cursor-pointer items-center gap-2.5 bg-[#0f6741] px-3 py-2.5 text-left text-white transition-opacity hover:opacity-95"
               >
-                <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[4px] bg-white/18">
-                  <Layers className="h-5 w-5 text-white" />
-                </span>
+                <PortalIcon
+                  variant="eight-subjects"
+                  className="h-9 w-9 drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)]"
+                />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] leading-tight font-semibold">
                     ทั้ง 8 กลุ่มสาระการเรียนรู้
@@ -1117,7 +1109,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
 
               {subjectDropdownOpen && (
                 <div className="divide-y divide-[#eef2f7]">
-                  {subjectGroups.map((group, idx) => {
+                  {subjectGroups.map((group) => {
                     const isOpen = expandedSubjectId === group.id;
                     const groupIconSrc = resolveMediaUrl(group.iconImageUrl);
                     return (
@@ -1135,18 +1127,10 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                             <img
                               src={groupIconSrc}
                               alt={group.shortName}
-                              className="h-7 w-7 shrink-0 object-contain"
+                              className="h-8 w-8 shrink-0 object-contain"
                             />
                           ) : (
-                            <span
-                              style={{
-                                backgroundColor:
-                                  group.color || BANNER_COLORS[idx % BANNER_COLORS.length],
-                              }}
-                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-[11px] font-bold text-white"
-                            >
-                              {idx + 1}
-                            </span>
+                            <SubjectGroupIcon groupId={group.id} className="h-8 w-8" />
                           )}
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-[13.5px] font-medium text-[#1b1b1b]">
@@ -1271,12 +1255,13 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                         <img
                           src={iconSrc}
                           alt={item.title}
-                          className="h-[34px] w-[34px] shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.25)]"
+                          className="h-[34px] w-[34px] shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
                         />
                       ) : (
-                        <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] bg-white/15">
-                          <WorkIcon name={item.icon} className="h-5 w-5 text-white" />
-                        </span>
+                        <WorkIcon
+                          name={item.icon}
+                          className="h-[34px] w-[34px] drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
+                        />
                       )}
                       <span className="line-clamp-1 flex-1 text-[14.5px] leading-[20px] font-medium">
                         {item.title}

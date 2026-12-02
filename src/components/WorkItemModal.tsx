@@ -302,14 +302,14 @@ export function WorkItemModal({
                       type="button"
                       onClick={() => setIcon(key)}
                       title={label}
-                      className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border p-2.5 text-center transition-colors ${
+                      className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border p-2.5 text-center transition-colors ${
                         selected
-                          ? 'border-[#0058e0] bg-[#0058e0] text-white shadow-xs'
-                          : 'border-[#dce3ec] bg-[#F8FAFD] text-[#3B527E] hover:border-[#0058e0]/40 hover:bg-[#e6f2ff] hover:text-[#0058e0]'
+                          ? 'border-[#0058e0] bg-[#e6f2ff] text-[#0058e0] ring-2 ring-[#0058e0]/40'
+                          : 'border-[#dce3ec] bg-white text-[#3B527E] hover:border-[#0058e0]/40 hover:bg-[#f8fafc]'
                       }`}
                     >
-                      <WorkIcon name={key} className="h-5 w-5" />
-                      <span className="line-clamp-1 text-[11px] leading-tight">
+                      <WorkIcon name={key} className="h-8 w-8" />
+                      <span className="line-clamp-1 text-[11px] leading-tight font-medium">
                         {label}
                       </span>
                     </button>
