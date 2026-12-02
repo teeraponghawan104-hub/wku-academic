@@ -127,6 +127,7 @@ export interface TeacherPortalData {
 }
 
 export interface AdminPortalData extends PublicPortalData {
+  teacherPins: Record<string, string>;
   authInfo: {
     username: string;
     isDefaultPassword: boolean;

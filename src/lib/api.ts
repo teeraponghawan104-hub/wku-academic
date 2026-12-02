@@ -820,6 +820,9 @@ export const api = {
       password: toTeacherAuthPassword(cleanNew),
     });
     if (updateErr) throw new Error(updateErr.message);
+
+    // Keep admin-visible teacher PIN directory in sync (RLS-protected SECURITY DEFINER RPC)
+    await supabase.rpc('sync_own_teacher_pin', { p_pin: cleanNew });
     return { ok: true };
   },
 
@@ -874,6 +877,7 @@ export const api = {
       membersRes,
       tasksRes,
       visitsRes,
+      pinsRes,
     ] = await Promise.all([
       supabase.auth.getUser(),
       supabase.from('portal_settings').select('*').eq('id', 1).single(),
@@ -884,6 +888,7 @@ export const api = {
       supabase.from('unit_members').select('*').order('sort_order', { ascending: true }),
       supabase.from('unit_tasks').select('*').order('sort_order', { ascending: true }),
       supabase.from('portal_daily_visits').select('visit_date, page_views, unique_visitors'),
+      supabase.from('teacher_login_pins').select('member_id, pin_code'),
     ]);
 
     if (settingsRes.error) throw new Error(settingsRes.error.message);
@@ -901,6 +906,12 @@ export const api = {
     const memberRows = (membersRes.data || []) as UnitMemberRow[];
     const taskRows = (tasksRes.data || []) as UnitTaskRow[];
     const visitRows = (visitsRes.data || []) as DailyVisitRow[];
+    const teacherPins: Record<string, string> = {};
+    for (const row of (pinsRes.data || []) as Array<{ member_id: string; pin_code: string }>) {
+      if (row.member_id && row.pin_code) {
+        teacherPins[row.member_id] = row.pin_code;
+      }
+    }
 
     const latestUpdate =
       [
@@ -920,6 +931,7 @@ export const api = {
       calendarEvents: eventRows.map(mapCalendarEvent),
       units: mapUnits(unitRows, memberRows, taskRows),
       usageStats: computeUsageStats(visitRows),
+      teacherPins,
       authInfo: {
         username: formatUsername(userData.user?.email),
         isDefaultPassword: Boolean(settingsRow.is_default_password),

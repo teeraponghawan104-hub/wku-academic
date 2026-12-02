@@ -4,9 +4,15 @@ import {
   Check,
   Copy,
   Dices,
+  Download,
   ExternalLink,
+  Eye,
+  EyeOff,
+  ImageDown,
   KeyRound,
   Layers,
+  Loader2,
+  MessageSquareText,
   Pencil,
   Plus,
   Settings2,
@@ -21,6 +27,11 @@ import {
 import type { AdminPortalData, PortalUnit, UnitMember, UnitTask } from '../types';
 import { api } from '../lib/api';
 import { PortalIcon, SubjectGroupIcon } from '../lib/icons';
+import {
+  renderTeacherPinTablePng,
+  type RenderedPinTablePng,
+  type TeacherPinTableRow,
+} from '../lib/pinTablePng';
 import { ImageUploadField } from './ImageUploadField';
 
 interface AdminUnitsTabProps {
@@ -43,6 +54,8 @@ const COLOR_PRESETS = [
   '#c72f00',
 ];
 
+type PngScope = 'enabled_all' | 'all' | 'current_unit';
+
 function generateSixDigitPin(): string {
   const bytes = new Uint32Array(1);
   crypto.getRandomValues(bytes);
@@ -61,6 +74,8 @@ function getSharePortalUrl(): string {
 }
 
 export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabProps) {
+  const teacherPins = data.teacherPins || {};
+
   const academicUnit = useMemo(
     () => data.units.find((u) => u.unitType === 'academic') || null,
     [data.units],
@@ -75,16 +90,24 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
 
   const summary = useMemo(() => {
     const allMembers = data.units.flatMap((u) => u.members);
+    const activeLogins = allMembers.filter((m) => m.hasLogin).length;
+    const savedPinCount = allMembers.filter((m) => Boolean(teacherPins[m.id])).length;
     return {
       totalMembers: allMembers.length,
-      activeLogins: allMembers.filter((m) => m.hasLogin).length,
+      activeLogins,
+      savedPinCount,
       subjectMembers: subjectGroups.reduce((sum, g) => sum + g.members.length, 0),
     };
-  }, [data.units, subjectGroups]);
+  }, [data.units, subjectGroups, teacherPins]);
 
   const [section, setSection] = useState<'academic' | 'subjects'>('academic');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
   const [innerView, setInnerView] = useState<'members' | 'tasks'>('members');
+
+  // Inline PIN visibility toggles
+  const [revealAllPins, setRevealAllPins] = useState(false);
+  const [revealedPinIds, setRevealedPinIds] = useState<Record<string, boolean>>({});
+  const [copiedMemberPinId, setCopiedMemberPinId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!selectedSubjectId && subjectGroups.length > 0) {
@@ -134,6 +157,14 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
   );
   const [copiedInvite, setCopiedInvite] = useState(false);
 
+  // PNG Table Export Modal state
+  const [pngModalOpen, setPngModalOpen] = useState(false);
+  const [pngScope, setPngScope] = useState<PngScope>('enabled_all');
+  const [pngRendering, setPngRendering] = useState(false);
+  const [pngPreview, setPngPreview] = useState<RenderedPinTablePng | null>(null);
+  const [pngError, setPngError] = useState('');
+  const [copiedPngImage, setCopiedPngImage] = useState(false);
+
   // Reset inline forms when switching unit
   useEffect(() => {
     setEditingUnitMeta(false);
@@ -152,6 +183,152 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
       section === 'academic' && activeUnit?.members[0]?.id ? activeUnit.members[0].id : '',
     );
   }, [activeUnit?.id, section]);
+
+  const buildLineInviteText = (fullName: string, pin: string) =>
+    [
+      `ระบบงานวิชาการ ${data.settings.schoolName}`,
+      `ลิงก์เข้าใช้งาน: ${getSharePortalUrl()}`,
+      `1. กดปุ่ม “เข้าสู่ระบบ” → แท็บ “สำหรับครู”`,
+      `2. เลือกชื่อ: ${fullName}`,
+      `3. รหัสผ่าน (PIN): ${pin}`,
+      `(เข้าสู่ระบบแล้วสามารถเพิ่มงาน แก้ไขรูป และเปลี่ยนรหัสผ่านเองได้ครับ)`,
+    ].join('\n');
+
+  const pngRows = useMemo<{ rows: TeacherPinTableRow[]; scopeLabel: string }>(() => {
+    const orderedUnits = [...data.units].sort((a, b) => {
+      if (a.unitType !== b.unitType) return a.unitType === 'academic' ? -1 : 1;
+      return a.order - b.order;
+    });
+
+    if (pngScope === 'current_unit' && activeUnit) {
+      const rows: TeacherPinTableRow[] = activeUnit.members.map((m) => ({
+        fullName: m.fullName,
+        unitName: activeUnit.shortName || activeUnit.name,
+        hasLogin: m.hasLogin,
+        pinCode: teacherPins[m.id] || null,
+      }));
+      return { rows, scopeLabel: activeUnit.name };
+    }
+
+    const allRows: TeacherPinTableRow[] = orderedUnits.flatMap((u) =>
+      u.members.map((m) => ({
+        fullName: m.fullName,
+        unitName: u.unitType === 'academic' ? u.name : u.shortName || u.name,
+        hasLogin: m.hasLogin,
+        pinCode: teacherPins[m.id] || null,
+      })),
+    );
+
+    if (pngScope === 'enabled_all') {
+      return {
+        rows: allRows.filter((r) => r.hasLogin || Boolean(r.pinCode)),
+        scopeLabel: 'ครูที่เปิดใช้งานรหัสแล้ว (ทุกกลุ่ม)',
+      };
+    }
+
+    return {
+      rows: allRows,
+      scopeLabel: 'บุคลากรทั้งหมดทุกกลุ่ม',
+    };
+  }, [data.units, activeUnit, pngScope, teacherPins]);
+
+  // Auto-render crisp PNG preview whenever PNG modal opens or scope/data changes
+  useEffect(() => {
+    if (!pngModalOpen) return;
+    let cancelled = false;
+    setPngRendering(true);
+    setPngError('');
+    setCopiedPngImage(false);
+
+    renderTeacherPinTablePng({
+      settings: data.settings,
+      scopeLabel: pngRows.scopeLabel,
+      portalUrl: getSharePortalUrl(),
+      rows: pngRows.rows,
+    })
+      .then((rendered) => {
+        if (!cancelled) setPngPreview(rendered);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setPngError(err instanceof Error ? err.message : 'สร้างภาพตารางไม่สำเร็จ');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setPngRendering(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pngModalOpen, data.settings, pngRows]);
+
+  const openPngModal = () => {
+    setPngScope(summary.activeLogins > 0 ? 'enabled_all' : 'all');
+    setPngModalOpen(true);
+  };
+
+  const handleDownloadPng = () => {
+    if (!pngPreview) return;
+    const url = URL.createObjectURL(pngPreview.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const today = new Date().toISOString().slice(0, 10);
+    a.download = `ตารางรหัสครู-${today}.png`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    onNotify('ดาวน์โหลดภาพตารางรหัสครู (.png) แล้ว');
+  };
+
+  const handleCopyPngToClipboard = async () => {
+    if (!pngPreview) return;
+    try {
+      if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
+        throw new Error('unsupported');
+      }
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': pngPreview.blob }),
+      ]);
+      setCopiedPngImage(true);
+      onNotify('คัดลอกภาพ PNG แล้ว — กดวาง (Ctrl+V) ใน LINE ได้เลย');
+    } catch {
+      onNotify('เบราว์เซอร์นี้ไม่รองรับการคัดลอกภาพโดยตรง กรุณากด “ดาวน์โหลดภาพ PNG” แทนครับ', 'error');
+    }
+  };
+
+  const toggleRevealMemberPin = (memberId: string) => {
+    setRevealedPinIds((prev) => ({
+      ...prev,
+      [memberId]: !(revealAllPins ? prev[memberId] !== false : Boolean(prev[memberId])),
+    }));
+  };
+
+  const isMemberPinVisible = (memberId: string): boolean => {
+    if (memberId in revealedPinIds) return Boolean(revealedPinIds[memberId]);
+    return revealAllPins;
+  };
+
+  const handleCopySinglePin = async (memberId: string, pin: string) => {
+    try {
+      await navigator.clipboard.writeText(pin);
+      setCopiedMemberPinId(memberId);
+      window.setTimeout(() => {
+        setCopiedMemberPinId((prev) => (prev === memberId ? null : prev));
+      }, 1800);
+      onNotify(`คัดลอกรหัส ${pin} แล้ว`);
+    } catch {
+      onNotify('ไม่สามารถคัดลอกได้', 'error');
+    }
+  };
+
+  const handleQuickCopyLine = async (fullName: string, pin: string) => {
+    try {
+      await navigator.clipboard.writeText(buildLineInviteText(fullName, pin));
+      onNotify(`คัดลอกข้อความส่ง LINE สำหรับ ${fullName} แล้ว`);
+    } catch {
+      onNotify('ไม่สามารถคัดลอกอัตโนมัติได้', 'error');
+    }
+  };
 
   const openUnitMetaEditor = () => {
     if (!activeUnit) return;
@@ -324,9 +501,10 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
 
   // Teacher PIN modal handlers
   const openPinModal = (member: UnitMember) => {
+    const existingPin = teacherPins[member.id] || '';
     setPinModalMember(member);
-    setPinInput('');
-    setSavedPinResult(null);
+    setPinInput(existingPin);
+    setSavedPinResult(existingPin ? { fullName: member.fullName, pin: existingPin } : null);
     setCopiedInvite(false);
   };
 
@@ -349,14 +527,14 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
     try {
       const res = await api.setTeacherPin(pinModalMember.id, cleanPin);
       onDataChange(res.data);
-      // Sync modal member status
       const updatedMember = res.data.units
         .flatMap((u) => u.members)
         .find((m) => m.id === pinModalMember.id);
       if (updatedMember) setPinModalMember(updatedMember);
       setSavedPinResult({ fullName: pinModalMember.fullName, pin: cleanPin });
+      setRevealedPinIds((prev) => ({ ...prev, [pinModalMember.id]: true }));
       setCopiedInvite(false);
-      onNotify(`ตั้งรหัสผ่านให้ ${pinModalMember.fullName} เรียบร้อยแล้ว`);
+      onNotify(`บันทึกรหัสผ่านให้ ${pinModalMember.fullName} เรียบร้อยแล้ว`);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'ตั้งรหัสผ่านครูไม่สำเร็จ', 'error');
     } finally {
@@ -386,16 +564,6 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
     }
   };
 
-  const buildLineInviteText = (fullName: string, pin: string) =>
-    [
-      `ระบบงานวิชาการ ${data.settings.schoolName}`,
-      `ลิงก์เข้าใช้งาน: ${getSharePortalUrl()}`,
-      `1. กดปุ่ม “เข้าสู่ระบบ” → แท็บ “สำหรับครู”`,
-      `2. เลือกชื่อ: ${fullName}`,
-      `3. รหัสผ่าน (PIN): ${pin}`,
-      `(เข้าสู่ระบบแล้วสามารถเพิ่มงาน แก้ไขรูป และเปลี่ยนรหัสผ่านเองได้ครับ)`,
-    ].join('\n');
-
   const handleCopyInvite = async () => {
     if (!savedPinResult) return;
     const text = buildLineInviteText(savedPinResult.fullName, savedPinResult.pin);
@@ -416,25 +584,55 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
     return map;
   }, [activeUnit]);
 
+  const legacyWithoutSavedPinCount = useMemo(
+    () =>
+      data.units
+        .flatMap((u) => u.members)
+        .filter((m) => m.hasLogin && !teacherPins[m.id]).length,
+    [data.units, teacherPins],
+  );
+
   return (
     <div className="space-y-5">
-      {/* Compact Top Summary & Teacher Portal Tip */}
-      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#dce3ec] bg-white p-4 sm:flex-row sm:items-center">
+      {/* Compact Top Summary & Quick Export PNG Action */}
+      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#dce3ec] bg-white p-4 lg:flex-row lg:items-center">
         <div>
-          <p className="text-[15px] font-semibold text-[#1b1b1b]">
-            จัดการรายชื่อบุคลากรและออกรหัสเข้าสู่ระบบให้ครู
+          <p className="text-[15.5px] font-semibold text-[#1b1b1b]">
+            จัดการรายชื่อบุคลากรและรหัสเข้าสู่ระบบของครู
           </p>
           <p className="mt-0.5 text-[13px] text-[#64748b]">
-            เมื่อกด “ตั้งรหัสครู” ให้แต่ละคนแล้ว คุณครูจะเข้าสู่ระบบในแท็บ “สำหรับครู” เพื่อเพิ่มงานและอัปเดตรูปของตนเองได้ทันที
+            รหัสครูที่ตั้งไว้จะถูกเก็บไว้ให้ผู้ดูแลระบบกดดูได้ตลอด (บุคคลภายนอกและครูคนอื่นมองไม่เห็น) และสร้างเป็นภาพตาราง PNG ส่งเข้ากลุ่ม LINE ได้ทันที
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2 text-[13px]">
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
           <span className="rounded-xl border border-[#dce3ec] bg-[#f8fafc] px-3 py-1.5 font-medium text-[#1b1b1b]">
             บุคลากร {summary.totalMembers} คน
           </span>
           <span className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-1.5 font-semibold text-[#047857]">
             เปิดรหัสครูแล้ว {summary.activeLogins} คน
           </span>
+          {summary.savedPinCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !revealAllPins;
+                setRevealAllPins(next);
+                setRevealedPinIds({});
+              }}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3 text-[13px] font-medium text-[#1b1b1b] transition-colors hover:bg-[#f8fafc]"
+            >
+              {revealAllPins ? <EyeOff className="h-4 w-4 text-[#0058e0]" /> : <Eye className="h-4 w-4 text-[#0058e0]" />}
+              <span>{revealAllPins ? 'ซ่อนรหัสทั้งหมด' : 'แสดงรหัสทั้งหมด'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openPngModal}
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0f6741] px-3.5 text-[13.5px] font-semibold text-white shadow-2xs transition-colors hover:bg-[#0b5233]"
+          >
+            <ImageDown className="h-4 w-4" />
+            <span>สร้างภาพตารางรหัสครู (PNG)</span>
+          </button>
         </div>
       </div>
 
@@ -807,105 +1005,172 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                 </form>
               )}
 
-              {/* Clean Members List */}
+              {/* Clean Members List with Viewable Saved PINs */}
               {activeUnit.members.length > 0 ? (
                 <div className="space-y-3">
-                  {activeUnit.members.map((member) => (
-                    <div
-                      key={member.id}
-                      className="flex flex-col justify-between gap-3 rounded-xl border border-[#dce3ec] bg-[#f8fafc] p-4 sm:flex-row sm:items-center"
-                    >
-                      <div className="flex min-w-0 items-start gap-3.5">
-                        <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full border border-[#cbd5e1] bg-white">
-                          {member.photoUrl ? (
-                            <img
-                              src={member.photoUrl}
-                              alt={member.fullName}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center text-[#94a3b8]">
-                              <User className="h-7 w-7" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-[15px] font-semibold text-[#1b1b1b]">
-                              {member.fullName}
-                            </p>
-                            {member.hasLogin ? (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#047857]">
-                                <ShieldCheck className="h-3.5 w-3.5" />
-                                <span>มีรหัสครูแล้ว</span>
-                              </span>
+                  {activeUnit.members.map((member) => {
+                    const savedPin = teacherPins[member.id] || '';
+                    const pinVisible = isMemberPinVisible(member.id);
+                    const isCopied = copiedMemberPinId === member.id;
+
+                    return (
+                      <div
+                        key={member.id}
+                        className="flex flex-col justify-between gap-3 rounded-xl border border-[#dce3ec] bg-[#f8fafc] p-4 sm:flex-row sm:items-center"
+                      >
+                        <div className="flex min-w-0 items-start gap-3.5">
+                          <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full border border-[#cbd5e1] bg-white">
+                            {member.photoUrl ? (
+                              <img
+                                src={member.photoUrl}
+                                alt={member.fullName}
+                                className="h-full w-full object-cover"
+                              />
                             ) : (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-[#dce3ec] bg-white px-2.5 py-0.5 text-[11.5px] font-medium text-[#64748b]">
-                                ยังไม่ตั้งรหัส
-                              </span>
+                              <div className="flex h-full w-full items-center justify-center text-[#94a3b8]">
+                                <User className="h-7 w-7" />
+                              </div>
                             )}
                           </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-[15px] font-semibold text-[#1b1b1b]">
+                                {member.fullName}
+                              </p>
+                              {member.hasLogin ? (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#047857]">
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                  <span>มีรหัสครูแล้ว</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[#dce3ec] bg-white px-2.5 py-0.5 text-[11.5px] font-medium text-[#64748b]">
+                                  ยังไม่ตั้งรหัส
+                                </span>
+                              )}
+                            </div>
 
-                          {member.position ? (
-                            member.position.includes('\n') ? (
-                              <ul className="mt-1 space-y-0.5 text-[12.5px] text-[#0058e0]">
-                                {member.position
-                                  .split(/\r?\n/)
-                                  .map((line) => line.replace(/^[•\-*\s]+/, '').trim())
-                                  .filter(Boolean)
-                                  .map((line, i) => (
-                                    <li key={i} className="flex items-start gap-1.5">
-                                      <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#1b1b1b]" />
-                                      <span className="leading-snug">{line}</span>
-                                    </li>
-                                  ))}
-                              </ul>
+                            {/* Inline Viewable PIN Pill (Admin Only) */}
+                            {savedPin ? (
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#93C5FD] bg-[#EFF6FF] px-2.5 py-1 text-[12.5px] font-medium text-[#1E3A8A]">
+                                  <span>รหัส:</span>
+                                  <code className="font-mono text-[13.5px] font-bold tracking-wider text-[#0044b3]">
+                                    {pinVisible ? savedPin : '••••••'}
+                                  </code>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleRevealMemberPin(member.id)}
+                                  title={pinVisible ? 'ซ่อนรหัส' : 'กดดูรหัส'}
+                                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2 text-[12px] font-medium text-[#334155] hover:bg-[#e6f2ff] hover:text-[#0058e0]"
+                                >
+                                  {pinVisible ? (
+                                    <>
+                                      <EyeOff className="h-3.5 w-3.5" />
+                                      <span>ซ่อน</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Eye className="h-3.5 w-3.5" />
+                                      <span>ดูรหัส</span>
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopySinglePin(member.id, savedPin)}
+                                  title="คัดลอกรหัส"
+                                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2 text-[12px] font-medium text-[#334155] hover:bg-[#e6f2ff] hover:text-[#0058e0]"
+                                >
+                                  {isCopied ? (
+                                    <>
+                                      <Check className="h-3.5 w-3.5 text-[#047857]" />
+                                      <span className="text-[#047857]">คัดลอกแล้ว</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="h-3.5 w-3.5" />
+                                      <span>คัดลอก</span>
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleQuickCopyLine(member.fullName, savedPin)}
+                                  title="คัดลอกข้อความวิธีเข้าใช้งานพร้อมรหัสส่ง LINE"
+                                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-2 text-[12px] font-medium text-[#047857] hover:bg-[#D1FAE5]"
+                                >
+                                  <MessageSquareText className="h-3.5 w-3.5" />
+                                  <span>คัดลอกส่ง LINE</span>
+                                </button>
+                              </div>
+                            ) : member.hasLogin ? (
+                              <p className="mt-1 inline-block rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-0.5 text-[12px] text-[#92400E]">
+                                รหัสเดิม (ตั้งก่อนอัปเดต) — กด “เปลี่ยนรหัสครู” 1 ครั้งเพื่อบันทึกไว้ดูได้ตลอดและออกตาราง PNG
+                              </p>
+                            ) : null}
+
+                            {member.position ? (
+                              member.position.includes('\n') ? (
+                                <ul className="mt-1.5 space-y-0.5 text-[12.5px] text-[#0058e0]">
+                                  {member.position
+                                    .split(/\r?\n/)
+                                    .map((line) => line.replace(/^[•\-*\s]+/, '').trim())
+                                    .filter(Boolean)
+                                    .map((line, i) => (
+                                      <li key={i} className="flex items-start gap-1.5">
+                                        <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#1b1b1b]" />
+                                        <span className="leading-snug">{line}</span>
+                                      </li>
+                                    ))}
+                                </ul>
+                              ) : (
+                                <p className="mt-1 text-[13px] text-[#0058e0]">{member.position}</p>
+                              )
                             ) : (
-                              <p className="mt-0.5 text-[13px] text-[#0058e0]">{member.position}</p>
-                            )
-                          ) : (
-                            <p className="mt-0.5 text-[12.5px] text-[#64748b]">ไม่ได้ระบุตำแหน่ง</p>
-                          )}
+                              <p className="mt-1 text-[12.5px] text-[#64748b]">ไม่ได้ระบุตำแหน่ง</p>
+                            )}
 
-                          <p className="mt-1 text-[12px] text-[#64748b]">
-                            รับผิดชอบ {member.tasks.length} งาน
-                          </p>
+                            <p className="mt-1 text-[12px] text-[#64748b]">
+                              รับผิดชอบ {member.tasks.length} งาน
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openPinModal(member)}
+                            className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold transition-colors ${
+                              member.hasLogin
+                                ? 'border-[#A7F3D0] bg-white text-[#047857] hover:bg-[#ECFDF5]'
+                                : 'border-[#0058e0] bg-[#e6f2ff] text-[#0058e0] hover:bg-[#0058e0] hover:text-white'
+                            }`}
+                          >
+                            <KeyRound className="h-3.5 w-3.5" />
+                            <span>{member.hasLogin ? 'ดู / เปลี่ยนรหัสครู' : 'ตั้งรหัสครู'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleEditMember(member)}
+                            title="แก้ไขข้อมูล"
+                            className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-2.5 text-[13px] font-medium text-[#1b1b1b] hover:bg-[#e6f2ff] hover:text-[#0058e0]"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>แก้ไข</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMember(member)}
+                            title="ลบบุคลากร"
+                            className="inline-flex h-9 cursor-pointer items-center rounded-xl border border-[#FECACA] bg-white px-2.5 text-[#B91C1C] hover:bg-[#FEF2F2]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       </div>
-
-                      <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openPinModal(member)}
-                          className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold transition-colors ${
-                            member.hasLogin
-                              ? 'border-[#A7F3D0] bg-white text-[#047857] hover:bg-[#ECFDF5]'
-                              : 'border-[#0058e0] bg-[#e6f2ff] text-[#0058e0] hover:bg-[#0058e0] hover:text-white'
-                          }`}
-                        >
-                          <KeyRound className="h-3.5 w-3.5" />
-                          <span>{member.hasLogin ? 'เปลี่ยนรหัสครู' : 'ตั้งรหัสครู'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleEditMember(member)}
-                          title="แก้ไขข้อมูล"
-                          className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-2.5 text-[13px] font-medium text-[#1b1b1b] hover:bg-[#e6f2ff] hover:text-[#0058e0]"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                          <span>แก้ไข</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteMember(member)}
-                          title="ลบบุคลากร"
-                          className="inline-flex h-9 cursor-pointer items-center rounded-xl border border-[#FECACA] bg-white px-2.5 text-[#B91C1C] hover:bg-[#FEF2F2]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-10 text-center">
@@ -1131,7 +1396,7 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
         </div>
       )}
 
-      {/* Teacher PIN Setup / Reset Modal */}
+      {/* Teacher PIN View / Setup / Reset Modal */}
       {pinModalMember && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
@@ -1141,13 +1406,13 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
             if (e.target === e.currentTarget) closePinModal();
           }}
         >
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#dce3ec] bg-white shadow-2xl">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#dce3ec] bg-white shadow-2xl">
             <div className="flex items-center justify-between bg-[#0058e0] px-5 py-4 text-white">
               <div className="flex items-center gap-2.5">
                 <KeyRound className="h-5 w-5" />
                 <div>
                   <h3 className="text-[16px] font-bold">
-                    {pinModalMember.hasLogin ? 'เปลี่ยนรหัสผ่านครู' : 'ตั้งรหัสผ่านสำหรับครู'}
+                    {pinModalMember.hasLogin ? 'ดู / เปลี่ยนรหัสผ่านครู' : 'ตั้งรหัสผ่านสำหรับครู'}
                   </h3>
                   <p className="text-[12.5px] text-white/90">{pinModalMember.fullName}</p>
                 </div>
@@ -1163,10 +1428,38 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
             </div>
 
             <div className="space-y-4 p-5">
+              {/* Current Saved PIN Highlight Box */}
+              {teacherPins[pinModalMember.id] ? (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#93C5FD] bg-[#EFF6FF] p-3.5">
+                  <div>
+                    <p className="text-[12px] font-medium text-[#1E3A8A]">รหัสผ่านปัจจุบันที่บันทึกไว้</p>
+                    <p className="mt-0.5 font-mono text-[22px] font-bold tracking-widest text-[#0044b3]">
+                      {teacherPins[pinModalMember.id]}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopySinglePin(pinModalMember.id, teacherPins[pinModalMember.id])
+                    }
+                    className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0058e0] px-3 text-[13px] font-medium text-white hover:bg-[#0044b3]"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>คัดลอกรหัส</span>
+                  </button>
+                </div>
+              ) : pinModalMember.hasLogin ? (
+                <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-[12.5px] leading-relaxed text-[#92400E]">
+                  รหัสของครูท่านนี้ตั้งไว้ก่อนอัปเดตระบบ จึงยังไม่ถูกเก็บในตารางดูรหัส — ตั้งรหัสใหม่ด้านล่าง 1 ครั้ง ระบบจะบันทึกไว้ให้กดดูและออกตาราง PNG ได้ตลอดครับ
+                </div>
+              ) : null}
+
               <form onSubmit={handleSaveTeacherPin} className="space-y-3.5">
                 <div>
                   <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
-                    รหัสผ่านครู (4–24 ตัวอักษร ตั้งง่าย ๆ เช่น เลข 4–6 หลัก)
+                    {pinModalMember.hasLogin
+                      ? 'ตั้งรหัสผ่านใหม่ (4–24 ตัวอักษร)'
+                      : 'รหัสผ่านครู (4–24 ตัวอักษร ตั้งง่าย ๆ เช่น เลข 4–6 หลัก)'}
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -1189,7 +1482,7 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                     </button>
                   </div>
                   <p className="mt-1 text-[12px] text-[#64748b]">
-                    คุณครูเข้าสู่ระบบโดยเลือกชื่อ “{pinModalMember.fullName}” แล้วกรอกรหัสนี้
+                    ระบบจะเก็บรหัสนี้ไว้ในส่วนผู้ดูแลระบบ กดดูย้อนหลังหรือออกภาพตาราง PNG ได้ทุกเมื่อ
                   </p>
                 </div>
 
@@ -1205,7 +1498,7 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
               {savedPinResult && (
                 <div className="space-y-2.5 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-3.5">
                   <p className="text-[13.5px] font-semibold text-[#047857]">
-                    พร้อมใช้งานแล้ว! ส่งข้อความนี้ให้คุณครูใน LINE ได้เลย:
+                    ข้อความพร้อมส่งให้คุณครูใน LINE:
                   </p>
                   <pre className="overflow-x-auto rounded-lg border border-[#A7F3D0] bg-white p-2.5 font-sans text-[12.5px] leading-relaxed whitespace-pre-wrap text-[#1b1b1b]">
                     {buildLineInviteText(savedPinResult.fullName, savedPinResult.pin)}
@@ -1245,6 +1538,158 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                   </button>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Teacher PIN Table PNG Generator & Preview Modal */}
+      {pngModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="png-export-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPngModalOpen(false);
+          }}
+        >
+          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#dce3ec] bg-white shadow-2xl">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between gap-3 bg-[#0f6741] px-5 py-4 text-white">
+              <div className="flex items-center gap-2.5">
+                <ImageDown className="h-5 w-5" />
+                <div>
+                  <h3 id="png-export-title" className="text-[17px] font-bold">
+                    สร้างภาพตารางรหัสเข้าสู่ระบบครู (PNG)
+                  </h3>
+                  <p className="text-[12.5px] text-white/90">
+                    ดาวน์โหลดหรือคัดลอกภาพความละเอียดสูงสำหรับส่งเข้ากลุ่ม LINE หรือพิมพ์แจกครู
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPngModalOpen(false)}
+                aria-label="ปิดหน้าต่าง"
+                className="cursor-pointer rounded-lg p-1.5 text-white/90 hover:bg-white/20 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Scope Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6EDF7] bg-[#f8fafc] px-5 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPngScope('enabled_all')}
+                  className={`cursor-pointer rounded-xl border px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+                    pngScope === 'enabled_all'
+                      ? 'border-[#0058e0] bg-[#0058e0] text-white'
+                      : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#eff6ff]'
+                  }`}
+                >
+                  เฉพาะครูที่มีรหัสแล้ว ({summary.activeLogins} คน)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPngScope('all')}
+                  className={`cursor-pointer rounded-xl border px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+                    pngScope === 'all'
+                      ? 'border-[#0058e0] bg-[#0058e0] text-white'
+                      : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#eff6ff]'
+                  }`}
+                >
+                  ทุกคนทุกกลุ่ม ({summary.totalMembers} คน)
+                </button>
+                {activeUnit && (
+                  <button
+                    type="button"
+                    onClick={() => setPngScope('current_unit')}
+                    className={`cursor-pointer rounded-xl border px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+                      pngScope === 'current_unit'
+                        ? 'border-[#0058e0] bg-[#0058e0] text-white'
+                        : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#eff6ff]'
+                    }`}
+                  >
+                    เฉพาะ: {activeUnit.shortName || activeUnit.name} ({activeUnit.members.length} คน)
+                  </button>
+                )}
+              </div>
+
+              <span className="text-[12.5px] text-[#64748b]">
+                แสดงในภาพ {pngRows.rows.length} รายชื่อ
+              </span>
+            </div>
+
+            {/* Live Preview Body */}
+            <div className="flex-1 space-y-4 overflow-y-auto bg-[#e8eff8] p-5">
+              {legacyWithoutSavedPinCount > 0 && (
+                <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-[13px] text-[#92400E]">
+                  มีครู {legacyWithoutSavedPinCount} ท่านที่ตั้งรหัสไว้ก่อนอัปเดตระบบ — หากต้องการให้แสดงรหัสในภาพตารางนี้ กรุณากด “ดู / เปลี่ยนรหัสครู” ที่ชื่อของท่านนั้นแล้วบันทึกรหัสอีกครั้งครับ
+                </div>
+              )}
+
+              {pngError ? (
+                <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-center text-[14px] text-[#B91C1C]">
+                  {pngError}
+                </div>
+              ) : pngRendering && !pngPreview ? (
+                <div className="flex h-64 flex-col items-center justify-center gap-3 text-[#475569]">
+                  <Loader2 className="h-7 w-7 animate-spin text-[#0058e0]" />
+                  <p className="text-[14px]">กำลังสร้างภาพตารางรหัสครูความละเอียดสูง...</p>
+                </div>
+              ) : pngPreview ? (
+                <div className="relative overflow-hidden rounded-xl border border-[#cbd5e1] bg-white shadow-sm">
+                  {pngRendering && (
+                    <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60">
+                      <Loader2 className="h-6 w-6 animate-spin text-[#0058e0]" />
+                    </div>
+                  )}
+                  <img
+                    src={pngPreview.dataUrl}
+                    alt="ตัวอย่างภาพตารางรหัสเข้าสู่ระบบครู"
+                    className="block h-auto w-full"
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            {/* Export Actions Footer */}
+            <div className="flex flex-col items-stretch justify-between gap-2.5 border-t border-[#E6EDF7] bg-white px-5 py-4 sm:flex-row sm:items-center">
+              <p className="text-[12.5px] text-[#64748b]">
+                ขนาดภาพชัดพิเศษ (2x Retina PNG) อ่านชัดทั้งในมือถือและคอมพิวเตอร์
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!pngPreview || pngRendering}
+                  onClick={handleCopyPngToClipboard}
+                  className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#0f6741] bg-white px-4 text-[13.5px] font-semibold text-[#0f6741] transition-colors hover:bg-[#ecfdf5] disabled:opacity-50"
+                >
+                  {copiedPngImage ? (
+                    <>
+                      <Check className="h-4 w-4" />
+                      <span>คัดลอกภาพแล้ว!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4" />
+                      <span>คัดลอกภาพ (วางใน LINE)</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={!pngPreview || pngRendering}
+                  onClick={handleDownloadPng}
+                  className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#0058e0] px-5 text-[14px] font-semibold text-white transition-colors hover:bg-[#0044b3] disabled:opacity-50"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>ดาวน์โหลดภาพ PNG</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
