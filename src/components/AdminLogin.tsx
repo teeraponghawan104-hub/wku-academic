@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, EyeOff, ShieldCheck, UserCheck, X } from 'lucide-react';
 import type { AuthRole, PortalSettings, PortalUnit } from '../types';
 import { SchoolCrest } from '../lib/icons';
@@ -8,6 +8,7 @@ interface AdminLoginProps {
   settings: PortalSettings;
   units: PortalUnit[];
   isDefaultPassword: boolean;
+  pendingSubmitItemTitle?: string | null;
   onSuccess: (role: Exclude<AuthRole, null>) => void;
   onBack: () => void;
 }
@@ -18,6 +19,7 @@ export function AdminLogin({
   settings,
   units,
   isDefaultPassword,
+  pendingSubmitItemTitle,
   onSuccess,
   onBack,
 }: AdminLoginProps) {
@@ -37,7 +39,9 @@ export function AdminLogin({
     [unitGroupsWithMembers],
   );
 
-  const [tab, setTab] = useState<LoginTab>(allMembers.length > 0 ? 'teacher' : 'admin');
+  const [tab, setTab] = useState<LoginTab>(
+    pendingSubmitItemTitle || allMembers.length > 0 ? 'teacher' : 'admin',
+  );
 
   // Teacher login state
   const [selectedMemberId, setSelectedMemberId] = useState<string>(() => {
@@ -54,6 +58,12 @@ export function AdminLogin({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (pendingSubmitItemTitle) {
+      setTab('teacher');
+    }
+  }, [pendingSubmitItemTitle]);
 
   useEffect(() => {
     if (!selectedMemberId && allMembers.length > 0) {
@@ -186,9 +196,15 @@ export function AdminLogin({
         {/* TAB 1: TEACHER LOGIN */}
         {tab === 'teacher' && (
           <form onSubmit={handleTeacherSubmit} className="space-y-4 p-6">
-            <p className="text-[13px] leading-[19px] text-[#475569]">
-              เลือกชื่อของคุณครูและกรอกรหัสผ่านที่ได้รับจากผู้ดูแลระบบ เพื่อเพิ่ม/แก้ไขงานและข้อมูลของตนเอง
-            </p>
+            {pendingSubmitItemTitle ? (
+              <div className="rounded-xl border border-[#bfdbfe] bg-[#eff6ff] px-3.5 py-2.5 text-[13px] leading-[19px] text-[#1e3a8a]">
+                เข้าสู่ระบบครูเพื่อส่งงาน <strong>“{pendingSubmitItemTitle}”</strong> — ระบบจะระบุชื่อคุณครูและจัดโฟลเดอร์ย่อยให้อัตโนมัติ
+              </div>
+            ) : (
+              <p className="text-[13px] leading-[19px] text-[#475569]">
+                เลือกชื่อของคุณครูและกรอกรหัสผ่านที่ได้รับจากผู้ดูแลระบบ เพื่อส่งงานและจัดการข้อมูลของตนเอง
+              </p>
+            )}
 
             {error && (
               <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-2.5 text-[13.5px] leading-[20px] text-[#B91C1C]">

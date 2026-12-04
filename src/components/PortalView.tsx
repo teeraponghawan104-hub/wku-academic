@@ -1,7 +1,8 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Briefcase,
   Calendar as CalendarIcon,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -11,6 +12,7 @@ import {
   Maximize2,
   Search,
   SearchX,
+  Upload,
   User,
   X,
 } from 'lucide-react';
@@ -24,6 +26,7 @@ import {
   WorkIcon,
 } from '../lib/icons';
 import type {
+  AuthRole,
   CalendarEvent,
   Category,
   PortalUnit,
@@ -35,7 +38,11 @@ import type {
 
 interface PortalViewProps {
   data: PublicPortalData;
+  authRole?: AuthRole;
+  currentTeacherName?: string | null;
+  submittedItemIds?: Set<string>;
   onOpenAdmin: () => void;
+  onRequestSubmitWork?: (item: WorkItem) => void;
 }
 
 const BANNER_COLORS = [
@@ -257,7 +264,14 @@ function TaskLinkRow({ task }: { task: UnitTask }) {
   return <div className="group">{inner}</div>;
 }
 
-export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => {
+export const PortalView: React.FC<PortalViewProps> = ({
+  data,
+  authRole = null,
+  currentTeacherName = null,
+  submittedItemIds,
+  onOpenAdmin,
+  onRequestSubmitWork,
+}) => {
   const {
     settings,
     categories,
@@ -265,6 +279,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
     calendarEvents = [],
     units = [],
     usageStats,
+    submissionSettings = {},
     updatedAt,
   } = data;
   const [searchQuery, setSearchQuery] = useState('');
@@ -496,9 +511,12 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
             <img
               src={headerBannerSrc}
               alt="ภาพปกโรงเรียน"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
             />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0058e0]/88 via-[#0077cc]/75 to-[#0099ff]/65" />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#002870]/85 via-[#003d99]/62 via-40% to-transparent to-58%"
+            />
           </>
         )}
 
@@ -521,10 +539,10 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
           </div>
 
           <div className="min-w-0 flex-1">
-            <h1 className="inline-block border-b border-white pb-1 text-[20px] leading-tight font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)] sm:text-[24px]">
+            <h1 className="inline-block border-b border-white/90 pb-1 text-[20px] leading-tight font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)] sm:text-[24px]">
               {settings.schoolName}
             </h1>
-            <p className="mt-1 text-[13px] leading-snug text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.18)] sm:text-[14px]">
+            <p className="mt-1 text-[13px] leading-snug font-medium text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.68)] sm:text-[14px]">
               {settings.departmentName || 'กลุ่มบริหารงานวิชาการ'} •{' '}
               {settings.affiliation || 'สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาศรีสะเกษ ยโสธร'}
             </p>
@@ -776,14 +794,20 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
               <ul className="divide-y divide-dotted divide-[#b4b4b1] pt-1">
                 {featuredItems.map((item) => {
                   const iconSrc = resolveMediaUrl(item.iconImageUrl);
+                  const subSetting = submissionSettings[item.id];
+                  const isSubmissionOpen = Boolean(subSetting?.enabled);
+                  const teacherAlreadySubmitted = Boolean(submittedItemIds?.has(item.id));
                   return (
-                    <li key={`feat-${item.id}`} className="py-2.5">
+                    <li
+                      key={`feat-${item.id}`}
+                      className="flex items-start justify-between gap-2.5 py-2.5"
+                    >
                       <a
                         href={item.driveUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={() => handleOpenItem(item)}
-                        className="group flex items-start gap-2.5 text-[14px] leading-[24px] text-[#1b1b1b] hover:text-[#0058e0]"
+                        className="group flex min-w-0 flex-1 items-start gap-2.5 text-[14px] leading-[24px] text-[#1b1b1b] hover:text-[#0058e0]"
                       >
                         {iconSrc ? (
                           <img
@@ -794,7 +818,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                         ) : (
                           <PortalIcon variant="news-pin" className="mt-0.5 h-5 w-5" />
                         )}
-                        <span className="flex-1">
+                        <span className="min-w-0 flex-1">
                           <span className="font-medium group-hover:underline">
                             {item.title}
                           </span>
@@ -809,6 +833,30 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                           </span>
                         </span>
                       </a>
+
+                      {isSubmissionOpen && onRequestSubmitWork && (
+                        <button
+                          type="button"
+                          onClick={() => onRequestSubmitWork(item)}
+                          className={`mt-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[5px] px-2.5 py-1 text-[12px] font-medium whitespace-nowrap transition-colors ${
+                            teacherAlreadySubmitted
+                              ? 'border border-[#0f6741]/30 bg-[#ecfdf5] text-[#0f6741] hover:bg-[#d1fae5]'
+                              : 'bg-[#0f6741] text-white hover:bg-[#0b5233]'
+                          }`}
+                        >
+                          {teacherAlreadySubmitted ? (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>ส่งแล้ว · ส่งเพิ่ม</span>
+                            </>
+                          ) : (
+                            <>
+                              <Upload className="h-3.5 w-3.5" />
+                              <span>ส่งงาน</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </li>
                   );
                 })}
@@ -847,76 +895,115 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
                   const bannerColor = BANNER_COLORS[idx % BANNER_COLORS.length];
                   const iconSrc = resolveMediaUrl(item.iconImageUrl);
                   const coverSrc = resolveMediaUrl(item.coverImageUrl);
+                  const subSetting = submissionSettings[item.id];
+                  const isSubmissionOpen = Boolean(subSetting?.enabled);
+                  const teacherAlreadySubmitted = Boolean(submittedItemIds?.has(item.id));
                   return (
-                    <a
+                    <article
                       key={item.id}
-                      href={item.driveUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => handleOpenItem(item)}
-                      className="group block overflow-hidden rounded-[10px] border border-transparent p-1.5 transition-colors hover:border-[#cbd5e1] hover:bg-[#f8fafc]"
+                      className={`group flex flex-col overflow-hidden rounded-[10px] border p-1.5 transition-colors ${
+                        isSubmissionOpen
+                          ? 'border-[#cbd5e1] bg-white hover:border-[#0058e0]/50'
+                          : 'border-transparent hover:border-[#cbd5e1] hover:bg-[#f8fafc]'
+                      }`}
                     >
-                      {/* Thumbnail Banner (Cover Photo if uploaded, or Flat Color Banner) */}
-                      <div
-                        style={coverSrc ? undefined : { backgroundColor: bannerColor }}
-                        className="relative flex h-[112px] flex-col justify-between overflow-hidden rounded-[10px] p-3.5 text-white shadow-2xs"
+                      <a
+                        href={item.driveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => handleOpenItem(item)}
+                        className="block flex-1"
                       >
-                        {coverSrc && (
-                          <>
-                            <img
-                              src={coverSrc}
-                              alt={item.title}
-                              className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/20" />
-                          </>
-                        )}
-
-                        <div className="relative z-10 flex items-center justify-between gap-2">
-                          <span className="rounded-[3px] bg-black/30 px-2 py-0.5 text-[11px] font-medium backdrop-blur-[1px]">
-                            {item.code || `AC-${String(idx + 1).padStart(2, '0')}`}
-                          </span>
-                          <span className="inline-flex items-center gap-1 rounded-[3px] bg-black/30 px-2 py-0.5 text-[11px] backdrop-blur-[1px]">
-                            <span>Google Drive</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </span>
-                        </div>
-
-                        <div className="relative z-10 flex items-end justify-between gap-2">
-                          <span className="line-clamp-1 text-[12px] font-medium text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]">
-                            {catName}
-                          </span>
-                          {iconSrc ? (
-                            <img
-                              src={iconSrc}
-                              alt={item.title}
-                              className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform group-hover:scale-105"
-                            />
-                          ) : (
-                            <WorkIcon
-                              name={item.icon}
-                              className="h-11 w-11 drop-shadow-[0_2px_4px_rgba(0,0,0,0.28)] transition-transform group-hover:scale-105"
-                            />
+                        {/* Thumbnail Banner (Cover Photo if uploaded, or Flat Color Banner) */}
+                        <div
+                          style={coverSrc ? undefined : { backgroundColor: bannerColor }}
+                          className="relative flex h-[112px] flex-col justify-between overflow-hidden rounded-[10px] p-3.5 text-white shadow-2xs"
+                        >
+                          {coverSrc && (
+                            <>
+                              <img
+                                src={coverSrc}
+                                alt={item.title}
+                                className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/20" />
+                            </>
                           )}
-                        </div>
-                      </div>
 
-                      {/* Card Caption Below Thumbnail */}
-                      <div className="px-1 pt-2 pb-1">
-                        <h3 className="line-clamp-2 text-[15px] leading-snug font-medium text-[#1b1b1b] group-hover:text-[#0058e0]">
-                          {item.title}
-                        </h3>
-                        {item.description && (
-                          <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-[#555]">
-                            {item.description}
+                          <div className="relative z-10 flex items-center justify-between gap-2">
+                            <span className="rounded-[3px] bg-black/30 px-2 py-0.5 text-[11px] font-medium backdrop-blur-[1px]">
+                              {item.code || `AC-${String(idx + 1).padStart(2, '0')}`}
+                            </span>
+                            <span className="inline-flex items-center gap-1 rounded-[3px] bg-black/30 px-2 py-0.5 text-[11px] backdrop-blur-[1px]">
+                              <span>Google Drive</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </span>
+                          </div>
+
+                          <div className="relative z-10 flex items-end justify-between gap-2">
+                            <span className="line-clamp-1 text-[12px] font-medium text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]">
+                              {catName}
+                            </span>
+                            {iconSrc ? (
+                              <img
+                                src={iconSrc}
+                                alt={item.title}
+                                className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform group-hover:scale-105"
+                              />
+                            ) : (
+                              <WorkIcon
+                                name={item.icon}
+                                className="h-11 w-11 drop-shadow-[0_2px_4px_rgba(0,0,0,0.28)] transition-transform group-hover:scale-105"
+                              />
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Card Caption Below Thumbnail */}
+                        <div className="px-1 pt-2 pb-1">
+                          <h3 className="line-clamp-2 text-[15px] leading-snug font-medium text-[#1b1b1b] group-hover:text-[#0058e0]">
+                            {item.title}
+                          </h3>
+                          {item.description && (
+                            <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-[#555]">
+                              {item.description}
+                            </p>
+                          )}
+                          <p className="mt-1 text-[12px] text-[#ff0000]">
+                            {item.responsible || 'กลุ่มบริหารงานวิชาการ'} • ({' '}
+                            {formatThaiDate(item.updatedAt)} )
                           </p>
-                        )}
-                        <p className="mt-1 text-[12px] text-[#ff0000]">
-                          {item.responsible || 'กลุ่มบริหารงานวิชาการ'} • ({' '}
-                          {formatThaiDate(item.updatedAt)} )
-                        </p>
-                      </div>
-                    </a>
+                        </div>
+                      </a>
+
+                      {isSubmissionOpen && onRequestSubmitWork && (
+                        <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[#e2e8f0] px-1 pt-2 pb-0.5">
+                          <div className="min-w-0 text-[12px] text-[#475569]">
+                            {teacherAlreadySubmitted ? (
+                              <span className="inline-flex items-center gap-1 font-medium text-[#0f6741]">
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                <span className="truncate">ส่งงานแล้ว</span>
+                              </span>
+                            ) : (
+                              <span className="truncate font-medium text-[#0f6741]">
+                                เปิดรับส่งงาน
+                                {subSetting?.deadline
+                                  ? ` · ส่งถึง ${formatThaiIsoDate(subSetting.deadline, true)}`
+                                  : ''}
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onRequestSubmitWork(item)}
+                            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] bg-[#0f6741] px-3 text-[12.5px] font-medium whitespace-nowrap text-white transition-colors hover:bg-[#0b5233]"
+                          >
+                            <Upload className="h-3.5 w-3.5" />
+                            <span>{teacherAlreadySubmitted ? 'ส่งเพิ่มเติม' : 'ส่งงาน'}</span>
+                          </button>
+                        </div>
+                      )}
+                    </article>
                   );
                 })}
               </div>
@@ -943,7 +1030,7 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
 
         {/* RIGHT SIDEBAR (3 cols) */}
         <aside className="order-2 space-y-4 lg:order-3 lg:col-span-3">
-          {/* 1. Login Pill Banner (Teachers & Admin) */}
+          {/* 1. Login / Signed-In Portal Banner (Teachers & Admin) */}
           <button
             type="button"
             onClick={onOpenAdmin}
@@ -951,11 +1038,19 @@ export const PortalView: React.FC<PortalViewProps> = ({ data, onOpenAdmin }) => 
           >
             <PortalIcon variant="admin-login" className="h-12 w-12" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[16px] leading-tight font-bold text-[#1b1b1b]">
-                เข้าสู่ระบบ
+              <span className="block truncate text-[15.5px] leading-tight font-bold text-[#1b1b1b]">
+                {authRole === 'teacher' && currentTeacherName
+                  ? currentTeacherName
+                  : authRole === 'admin'
+                    ? 'ผู้ดูแลระบบ (Admin)'
+                    : 'เข้าสู่ระบบ'}
               </span>
               <span className="block truncate text-[12px] text-[#64748b]">
-                สำหรับครู และ ผู้ดูแลระบบ
+                {authRole === 'teacher'
+                  ? 'พื้นที่ครู · ส่งงาน / ประวัติการส่ง'
+                  : authRole === 'admin'
+                    ? 'จัดการระบบและติดตามการส่งงาน'
+                    : 'สำหรับครู และ ผู้ดูแลระบบ'}
               </span>
             </span>
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#0058e0] text-white">

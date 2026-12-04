@@ -1,32 +1,56 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Briefcase,
+  CheckCircle2,
+  Clock,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
   FolderOpen,
+  FolderTree,
   KeyRound,
   Layers,
   Pencil,
   Plus,
+  RefreshCw,
   Trash2,
+  Upload,
   User,
   UserCircle2,
 } from 'lucide-react';
-import type { TeacherPortalData, UnitTask } from '../types';
+import type {
+  TeacherPortalData,
+  UnitTask,
+  WorkItem,
+  WorkSubmission,
+  WorkSubmissionSetting,
+} from '../types';
 import { api } from '../lib/api';
 import { PortalIcon } from '../lib/icons';
 import { ImageUploadField } from './ImageUploadField';
+import { WorkSubmissionModal } from './WorkSubmissionModal';
+import {
+  formatFileSize,
+  formatThaiDateTime,
+  isSafeHttpUrl,
+} from '../lib/submissionHelpers';
 
 interface TeacherPanelProps {
   data: TeacherPortalData;
+  workItems?: WorkItem[];
+  submissionSettings?: Record<string, WorkSubmissionSetting>;
+  initialTab?: TeacherTab;
+  initialSubmitItemId?: string | null;
+  onClearInitialSubmitItem?: () => void;
+  onSubmissionsUpdated?: (submissions: WorkSubmission[]) => void;
   onDataChange: (next: TeacherPortalData) => void;
   onViewPublic: () => void;
   onLogout: () => void;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
 }
 
-type TeacherTab = 'tasks' | 'profile' | 'pin';
+export type TeacherTab = 'submissions' | 'tasks' | 'profile' | 'pin';
 
 function resolveMediaUrl(raw: string): string {
   const clean = (raw || '').trim();
@@ -40,13 +64,27 @@ function resolveMediaUrl(raw: string): string {
 
 export function TeacherPanel({
   data,
+  workItems = [],
+  submissionSettings = {},
+  initialTab = 'submissions',
+  initialSubmitItemId = null,
+  onClearInitialSubmitItem,
+  onSubmissionsUpdated,
   onDataChange,
   onViewPublic,
   onLogout,
   onNotify,
 }: TeacherPanelProps) {
   const isSubjectGroup = data.unit.unitType === 'subject_group';
-  const [activeTab, setActiveTab] = useState<TeacherTab>('tasks');
+  const [activeTab, setActiveTab] = useState<TeacherTab>(initialTab);
+  const [mySubmissions, setMySubmissions] = useState<WorkSubmission[]>([]);
+  const [liveSettings, setLiveSettings] =
+    useState<Record<string, WorkSubmissionSetting>>(submissionSettings);
+  const [loadingSubs, setLoadingSubs] = useState(true);
+  const [submittingItem, setSubmittingItem] = useState<WorkItem | null>(null);
+  const [downloadingSubId, setDownloadingSubId] = useState<string | null>(null);
+  const [deletingSubId, setDeletingSubId] = useState<string | null>(null);
+  const [confirmDeleteSubId, setConfirmDeleteSubId] = useState<string | null>(null);
 
   // Task editor state
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -75,6 +113,80 @@ export function TeacherPanel({
     setPosition(data.member.position);
     setPhotoUrl(data.member.photoUrl);
   }, [data.member.fullName, data.member.position, data.member.photoUrl]);
+
+  useEffect(() => {
+    setLiveSettings(submissionSettings);
+  }, [submissionSettings]);
+
+  const loadMySubmissions = useCallback(async () => {
+    setLoadingSubs(true);
+    try {
+      const res = await api.getMySubmissions();
+      setMySubmissions(res.submissions);
+      setLiveSettings(res.settings);
+      onSubmissionsUpdated?.(res.submissions);
+    } catch {
+      // Non-fatal if submission API is temporarily unavailable
+    } finally {
+      setLoadingSubs(false);
+    }
+  }, [onSubmissionsUpdated]);
+
+  useEffect(() => {
+    void loadMySubmissions();
+  }, [loadMySubmissions]);
+
+  useEffect(() => {
+    if (!initialSubmitItemId) return;
+    const match = workItems.find((item) => item.id === initialSubmitItemId);
+    if (match) {
+      setActiveTab('submissions');
+      setSubmittingItem(match);
+      onClearInitialSubmitItem?.();
+    }
+  }, [initialSubmitItemId, workItems, onClearInitialSubmitItem]);
+
+  const openSubmissionItems = useMemo(
+    () => workItems.filter((item) => item.isPublished !== false && liveSettings[item.id]?.enabled),
+    [workItems, liveSettings],
+  );
+
+  const submissionsByWorkItem = useMemo(() => {
+    const map = new Map<string, WorkSubmission[]>();
+    for (const sub of mySubmissions) {
+      const list = map.get(sub.workItemId) || [];
+      list.push(sub);
+      map.set(sub.workItemId, list);
+    }
+    return map;
+  }, [mySubmissions]);
+
+  const handleDownloadMySubmission = async (sub: WorkSubmission) => {
+    setDownloadingSubId(sub.id);
+    try {
+      await api.downloadSubmissionFile(sub.id, sub.fileName || 'submission');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'ดาวน์โหลดไฟล์ไม่สำเร็จ', 'error');
+    } finally {
+      setDownloadingSubId(null);
+    }
+  };
+
+  const handleDeleteMySubmission = async (sub: WorkSubmission) => {
+    setDeletingSubId(sub.id);
+    setConfirmDeleteSubId(null);
+    try {
+      await api.deleteSubmission(sub.id);
+      const nextList = mySubmissions.filter((entry) => entry.id !== sub.id);
+      setMySubmissions(nextList);
+      onSubmissionsUpdated?.(nextList);
+      onNotify('ลบรายการส่งงานแล้ว');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'ลบรายการไม่สำเร็จ', 'error');
+    } finally {
+      setDeletingSubId(null);
+    }
+  };
 
   const resetTaskForm = () => {
     setEditingTaskId(null);
@@ -304,10 +416,16 @@ export function TeacherPanel({
           </div>
         </div>
 
-        {/* Simple 3-Tab Navigation */}
+        {/* Simple 4-Tab Navigation */}
         <div className="border-t border-white/15 bg-white text-[#1b1b1b]">
           <div className="mx-auto flex max-w-5xl gap-2 overflow-x-auto px-4 sm:px-6">
             {[
+              {
+                id: 'submissions' as const,
+                label: 'ส่งงาน / ประวัติการส่ง',
+                count: openSubmissionItems.length,
+                icon: Upload,
+              },
               {
                 id: 'tasks' as const,
                 label: 'งานของฉัน',
@@ -360,6 +478,218 @@ export function TeacherPanel({
       </header>
 
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
+        {/* ================= TAB 0: WORK SUBMISSIONS & HISTORY ================= */}
+        {activeTab === 'submissions' && (
+          <div className="space-y-6">
+            {/* Open Items to Submit */}
+            <section className="rounded-2xl border border-[#dce3ec] bg-white p-5">
+              <div className="flex flex-col justify-between gap-3 border-b border-[#E6EDF7] pb-3 sm:flex-row sm:items-center">
+                <div>
+                  <h2 className="text-[16.5px] font-semibold text-[#1b1b1b]">
+                    รายการงานที่เปิดรับส่งในขณะนี้ ({openSubmissionItems.length} รายการ)
+                  </h2>
+                  <p className="mt-0.5 text-[13px] text-[#64748b]">
+                    ระบบระบุชื่อผู้ส่งเป็น <strong>{data.member.fullName}</strong> และสร้างโฟลเดอร์ย่อยตามชื่อคุณครูให้อัตโนมัติ
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadMySubmissions()}
+                  disabled={loadingSubs}
+                  className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] font-medium text-[#1b1b1b] hover:bg-[#f8fafc] disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loadingSubs ? 'animate-spin' : ''}`} />
+                  <span>รีเฟรช</span>
+                </button>
+              </div>
+
+              {openSubmissionItems.length > 0 ? (
+                <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {openSubmissionItems.map((item) => {
+                    const setting = liveSettings[item.id];
+                    const itemSubs = submissionsByWorkItem.get(item.id) || [];
+                    const latest = itemSubs[0] || null;
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-col justify-between gap-3 rounded-xl border border-[#dce3ec] bg-[#f8fafc] p-4"
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="text-[15px] font-semibold text-[#1b1b1b]">
+                              {item.title}
+                            </h3>
+                            <span className="shrink-0 text-[12px] font-medium text-[#64748b]">
+                              {item.code}
+                            </span>
+                          </div>
+                          {setting?.note && (
+                            <p className="mt-1 text-[13px] leading-snug text-[#475569]">
+                              {setting.note}
+                            </p>
+                          )}
+                          {setting?.deadline && (
+                            <p className="mt-1 text-[12.5px] font-medium text-[#0058e0] tabular-nums">
+                              กำหนดส่ง: {setting.deadline}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 border-t border-[#e2e8f0] pt-3">
+                          <div className="min-w-0 text-[12.5px]">
+                            {latest ? (
+                              <span className="inline-flex items-center gap-1 font-medium text-[#0f6741]">
+                                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                                <span className="truncate">
+                                  ส่งแล้ว ({itemSubs.length}) · {formatThaiDateTime(latest.submittedAt)}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 font-medium text-[#92400e]">
+                                <Clock className="h-4 w-4 shrink-0" />
+                                <span>ยังไม่ส่ง</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setSubmittingItem(item)}
+                            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[#0f6741] px-3.5 text-[13px] font-medium whitespace-nowrap text-white transition-colors hover:bg-[#0b5233]"
+                          >
+                            <Upload className="h-3.5 w-3.5" />
+                            <span>{latest ? 'ส่งไฟล์เพิ่ม' : 'ส่งงาน'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="mt-4 rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-8 text-center">
+                  <p className="text-[14px] font-medium text-[#334155]">
+                    ขณะนี้ยังไม่มีรายการงานที่เปิดรับส่ง
+                  </p>
+                  <p className="mt-1 text-[13px] text-[#64748b]">
+                    เมื่อผู้ดูแลระบบเปิดรับส่งงาน (เช่น ช่วงส่ง ปพ.5 หรือแผนการสอน) รายการจะปรากฏที่นี่และบนหน้าเว็บหลัก
+                  </p>
+                </div>
+              )}
+            </section>
+
+            {/* Personal Submission History */}
+            <section className="rounded-2xl border border-[#dce3ec] bg-white p-5">
+              <div className="border-b border-[#E6EDF7] pb-3">
+                <h2 className="text-[16.5px] font-semibold text-[#1b1b1b]">
+                  ประวัติการส่งงานของฉัน ({mySubmissions.length} รายการ)
+                </h2>
+                <p className="mt-0.5 text-[13px] text-[#64748b]">
+                  ตรวจสอบไฟล์ที่ส่งไปแล้ว วัน-เวลาที่บันทึก และโฟลเดอร์จัดเก็บของคุณครู
+                </p>
+              </div>
+
+              {loadingSubs ? (
+                <p className="py-8 text-center text-[13.5px] text-[#64748b]">
+                  กำลังโหลดประวัติการส่งงาน...
+                </p>
+              ) : mySubmissions.length > 0 ? (
+                <div className="mt-3 divide-y divide-[#E6EDF7]">
+                  {mySubmissions.map((sub) => (
+                    <div
+                      key={sub.id}
+                      className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-start"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[14.5px] font-semibold text-[#1b1b1b]">
+                          {sub.workItemTitle}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[12px] text-[#0058e0]">
+                          <FolderTree className="h-3.5 w-3.5 shrink-0 text-[#0f6741]" />
+                          <span className="truncate">
+                            {sub.folderPath}
+                            {sub.fileName ? `/${sub.fileName}` : ''}
+                          </span>
+                        </p>
+                        <p className="mt-1 text-[12.5px] text-[#64748b] tabular-nums">
+                          ส่งเมื่อ {formatThaiDateTime(sub.submittedAt)}
+                          {sub.fileSize > 0 ? ` · ${formatFileSize(sub.fileSize)}` : ''}
+                        </p>
+                        {sub.note && (
+                          <p className="mt-1 text-[13px] text-[#334155]">หมายเหตุ: {sub.note}</p>
+                        )}
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {sub.hasFile && (
+                          <button
+                            type="button"
+                            onClick={() => void handleDownloadMySubmission(sub)}
+                            disabled={downloadingSubId === sub.id}
+                            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] font-medium text-[#0058e0] hover:bg-[#eff6ff] disabled:opacity-50"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            <span>{downloadingSubId === sub.id ? '...' : 'ดาวน์โหลด'}</span>
+                          </button>
+                        )}
+                        {isSafeHttpUrl(sub.externalUrl) && (
+                          <a
+                            href={sub.externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] font-medium text-[#0058e0] hover:bg-[#eff6ff]"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>เปิดลิงก์</span>
+                          </a>
+                        )}
+                        {confirmDeleteSubId === sub.id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteMySubmission(sub)}
+                              disabled={deletingSubId === sub.id}
+                              className="h-8 cursor-pointer rounded-lg bg-[#b91c1c] px-2.5 text-[12px] font-medium text-white hover:bg-[#991b1b] disabled:opacity-50"
+                            >
+                              ยืนยันลบ
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteSubId(null)}
+                              className="h-8 cursor-pointer rounded-lg border border-[#cbd5e1] bg-white px-2 text-[12px] font-medium text-[#475569] hover:bg-[#f8fafc]"
+                            >
+                              ยกเลิก
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteSubId(sub.id)}
+                            disabled={deletingSubId === sub.id}
+                            aria-label={`ลบรายการส่ง ${sub.fileName || sub.workItemTitle}`}
+                            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#fecaca] bg-white px-2.5 text-[12.5px] font-medium text-[#b91c1c] hover:bg-[#fef2f2] disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>ลบ</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-4 rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-8 text-center">
+                  <p className="text-[14px] font-medium text-[#334155]">
+                    ยังไม่มีประวัติการส่งงานของคุณครู
+                  </p>
+                  <p className="mt-1 text-[13px] text-[#64748b]">
+                    เมื่อคุณครูกดส่งงานในรายการด้านบน ประวัติและไฟล์ที่ส่งจะแสดงที่นี่ทันที
+                  </p>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
         {/* ================= TAB 1: MY TASKS ================= */}
         {activeTab === 'tasks' && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -692,6 +1022,24 @@ export function TeacherPanel({
           </form>
         )}
       </main>
+
+      <WorkSubmissionModal
+        open={Boolean(submittingItem)}
+        item={submittingItem}
+        setting={submittingItem ? liveSettings[submittingItem.id] || null : null}
+        teacherName={data.member.fullName}
+        unitName={data.unit.shortName || data.unit.name}
+        existingSubmissions={
+          submittingItem ? submissionsByWorkItem.get(submittingItem.id) || [] : []
+        }
+        onClose={() => setSubmittingItem(null)}
+        onSubmitted={(created) => {
+          const nextList = [created, ...mySubmissions];
+          setMySubmissions(nextList);
+          onSubmissionsUpdated?.(nextList);
+          onNotify(`ส่งงาน “${created.workItemTitle}” เรียบร้อยแล้ว`);
+        }}
+      />
     </div>
   );
 }

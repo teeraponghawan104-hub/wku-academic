@@ -12,8 +12,45 @@ import type {
   UnitType,
   UsageStats,
   WorkItem,
+  WorkSubmission,
+  WorkSubmissionSetting,
 } from '../types';
 import { supabase } from './supabase';
+
+async function getSupabaseAccessToken(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) {
+    throw new Error('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
+  }
+  return token;
+}
+
+async function fetchSubmissionSettingsSafe(): Promise<Record<string, WorkSubmissionSetting>> {
+  try {
+    const res = await fetch('/api/submissions/settings', {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return {};
+    const body = (await res.json()) as { settings?: Record<string, WorkSubmissionSetting> };
+    return body?.settings && typeof body.settings === 'object' ? body.settings : {};
+  } catch {
+    return {};
+  }
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = result.indexOf(',');
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์ที่เลือกได้'));
+    reader.readAsDataURL(file);
+  });
+}
 
 interface SettingsRow {
   id: number;
@@ -480,6 +517,7 @@ export const api = {
       membersRes,
       tasksRes,
       visitsRes,
+      submissionSettings,
     ] = await Promise.all([
       supabase.from('portal_settings').select('*').eq('id', 1).single(),
       supabase.from('categories').select('*').order('sort_order', { ascending: true }),
@@ -493,6 +531,7 @@ export const api = {
       supabase.from('unit_members').select('*').order('sort_order', { ascending: true }),
       supabase.from('unit_tasks').select('*').order('sort_order', { ascending: true }),
       supabase.from('portal_daily_visits').select('visit_date, page_views, unique_visitors'),
+      fetchSubmissionSettingsSafe(),
     ]);
 
     if (settingsRes.error) throw new Error(settingsRes.error.message);
@@ -529,6 +568,7 @@ export const api = {
       calendarEvents: eventRows.map(mapCalendarEvent),
       units: mapUnits(unitRows, memberRows, taskRows),
       usageStats: computeUsageStats(visitRows),
+      submissionSettings,
       updatedAt: latestUpdate,
     };
   },
@@ -880,6 +920,7 @@ export const api = {
       tasksRes,
       visitsRes,
       pinsRes,
+      submissionSettings,
     ] = await Promise.all([
       supabase.auth.getUser(),
       supabase.from('portal_settings').select('*').eq('id', 1).single(),
@@ -891,6 +932,7 @@ export const api = {
       supabase.from('unit_tasks').select('*').order('sort_order', { ascending: true }),
       supabase.from('portal_daily_visits').select('visit_date, page_views, unique_visitors'),
       supabase.from('teacher_login_pins').select('member_id, pin_code'),
+      fetchSubmissionSettingsSafe(),
     ]);
 
     if (settingsRes.error) throw new Error(settingsRes.error.message);
@@ -933,6 +975,7 @@ export const api = {
       calendarEvents: eventRows.map(mapCalendarEvent),
       units: mapUnits(unitRows, memberRows, taskRows),
       usageStats: computeUsageStats(visitRows),
+      submissionSettings,
       teacherPins,
       authInfo: {
         username: formatUsername(userData.user?.email),
@@ -1606,5 +1649,177 @@ export const api = {
     }
 
     return { data: await api.getAdminData() };
+  },
+
+  // --- Work Submissions & Tracking (Server-Verified Supabase Auth) ---
+  getSubmissionSettings: async (): Promise<Record<string, WorkSubmissionSetting>> => {
+    return fetchSubmissionSettingsSafe();
+  },
+
+  updateSubmissionSetting: async (
+    workItemId: string,
+    payload: { enabled: boolean; deadline?: string; note?: string },
+  ): Promise<Record<string, WorkSubmissionSetting>> => {
+    const token = await getSupabaseAccessToken();
+    const res = await fetch(`/api/submissions/settings/${encodeURIComponent(workItemId)}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        enabled: Boolean(payload.enabled),
+        deadline: (payload.deadline || '').trim(),
+        note: (payload.note || '').trim(),
+      }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      settings?: Record<string, WorkSubmissionSetting>;
+    };
+    if (!res.ok) {
+      throw new Error(body.error || 'ไม่สามารถบันทึกการตั้งค่าการรับส่งงานได้');
+    }
+    return body.settings || {};
+  },
+
+  getMySubmissions: async (): Promise<{
+    settings: Record<string, WorkSubmissionSetting>;
+    submissions: WorkSubmission[];
+  }> => {
+    const token = await getSupabaseAccessToken();
+    const res = await fetch('/api/submissions/mine', {
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      settings?: Record<string, WorkSubmissionSetting>;
+      submissions?: WorkSubmission[];
+    };
+    if (!res.ok) {
+      throw new Error(body.error || 'ไม่สามารถโหลดประวัติการส่งงานได้');
+    }
+    return {
+      settings: body.settings || {},
+      submissions: Array.isArray(body.submissions) ? body.submissions : [],
+    };
+  },
+
+  getAdminSubmissions: async (): Promise<{
+    settings: Record<string, WorkSubmissionSetting>;
+    submissions: WorkSubmission[];
+  }> => {
+    const token = await getSupabaseAccessToken();
+    const res = await fetch('/api/submissions/admin', {
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      settings?: Record<string, WorkSubmissionSetting>;
+      submissions?: WorkSubmission[];
+    };
+    if (!res.ok) {
+      throw new Error(body.error || 'ไม่สามารถโหลดรายงานการส่งงานได้');
+    }
+    return {
+      settings: body.settings || {},
+      submissions: Array.isArray(body.submissions) ? body.submissions : [],
+    };
+  },
+
+  submitWork: async (payload: {
+    workItemId: string;
+    file?: File | null;
+    externalUrl?: string;
+    note?: string;
+  }): Promise<WorkSubmission> => {
+    const token = await getSupabaseAccessToken();
+    const cleanUrl = (payload.externalUrl || '').trim();
+    if (cleanUrl && !isValidHttpUrl(cleanUrl)) {
+      throw new Error('ลิงก์เอกสารแนบต้องขึ้นต้นด้วย https:// หรือ http://');
+    }
+
+    let fileName = '';
+    let mimeType = '';
+    let contentBase64 = '';
+
+    if (payload.file) {
+      if (payload.file.size > 15 * 1024 * 1024) {
+        throw new Error('ขนาดไฟล์ต้องไม่เกิน 15 MB');
+      }
+      fileName = payload.file.name;
+      mimeType = payload.file.type || 'application/octet-stream';
+      contentBase64 = await fileToBase64(payload.file);
+    }
+
+    if (!fileName && !cleanUrl) {
+      throw new Error('กรุณาเลือกไฟล์งานที่ต้องการอัปโหลด หรือแนบลิงก์เอกสาร');
+    }
+
+    const res = await fetch('/api/submissions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        workItemId: payload.workItemId,
+        fileName,
+        mimeType,
+        contentBase64,
+        externalUrl: cleanUrl,
+        note: (payload.note || '').trim(),
+      }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      submission?: WorkSubmission;
+    };
+    if (!res.ok || !body.submission) {
+      throw new Error(body.error || 'ส่งงานไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    }
+    return body.submission;
+  },
+
+  deleteSubmission: async (submissionId: string): Promise<void> => {
+    const token = await getSupabaseAccessToken();
+    const res = await fetch(`/api/submissions/${encodeURIComponent(submissionId)}`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      throw new Error(body.error || 'ลบรายการส่งงานไม่สำเร็จ');
+    }
+  },
+
+  downloadSubmissionFile: async (submissionId: string, fallbackFileName = 'submission'): Promise<void> => {
+    const token = await getSupabaseAccessToken();
+    const res = await fetch(`/api/submissions/files/${encodeURIComponent(submissionId)}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(body.error || 'ไม่สามารถดาวน์โหลดไฟล์ได้');
+    }
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = fallbackFileName || 'submission';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
   },
 };

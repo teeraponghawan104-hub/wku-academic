@@ -1,8 +1,9 @@
-﻿import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   Calendar,
+  ClipboardCheck,
   ExternalLink,
   Eye,
   EyeOff,
@@ -11,37 +12,52 @@ import {
   Plus,
   Search,
   Settings,
+  Upload,
   Users,
 } from 'lucide-react';
-import type { AdminPortalData, Category, PortalSettings, WorkItem } from '../types';
+import type {
+  AdminPortalData,
+  Category,
+  PortalSettings,
+  WorkItem,
+  WorkSubmissionSetting,
+} from '../types';
 import { analyzeDriveUrl, formatThaiDate, matchesSearchQuery } from '../lib/driveUtils';
 import { SchoolCrest, WorkIcon } from '../lib/icons';
 import { api } from '../lib/api';
-import { WorkItemModal } from './WorkItemModal';
+import { WorkItemModal, type WorkItemSubmissionConfig } from './WorkItemModal';
 import { AdminUnitsTab } from './AdminUnitsTab';
 import { AdminCalendarTab } from './AdminCalendarTab';
+import { AdminSubmissionsTab } from './AdminSubmissionsTab';
 import { ImageUploadField } from './ImageUploadField';
 
 interface AdminPanelProps {
   data: AdminPortalData;
+  initialTab?: AdminTab;
   onDataChange: (next: AdminPortalData) => void;
   onViewPublic: () => void;
   onLogout: () => void;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
 }
 
-type AdminTab = 'items' | 'units' | 'calendar' | 'categories' | 'settings';
+export type AdminTab = 'items' | 'submissions' | 'units' | 'calendar' | 'categories' | 'settings';
 
 export function AdminPanel({
   data,
+  initialTab = 'items',
   onDataChange,
   onViewPublic,
   onLogout,
   onNotify,
 }: AdminPanelProps) {
-  const [activeTab, setActiveTab] = useState<AdminTab>('items');
+  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [search, setSearch] = useState('');
   const [filterCat, setFilterCat] = useState('all');
+  const [togglingSubId, setTogglingSubId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<WorkItem | null>(null);
@@ -79,8 +95,17 @@ export function AdminPanel({
     const totalClicks = data.items.reduce((sum, i) => sum + (i.clicks || 0), 0);
     const sampleCount = data.items.filter((i) => i.isSample).length;
     const totalMembers = data.units.reduce((sum, u) => sum + u.members.length, 0);
-    return { total: data.items.length, published, hidden, totalClicks, sampleCount, totalMembers };
-  }, [data.items, data.units]);
+    const openSubmissions = data.items.filter((i) => data.submissionSettings?.[i.id]?.enabled).length;
+    return {
+      total: data.items.length,
+      published,
+      hidden,
+      totalClicks,
+      sampleCount,
+      totalMembers,
+      openSubmissions,
+    };
+  }, [data.items, data.units, data.submissionSettings]);
 
   const filteredItems = useMemo(() => {
     return data.items.filter((item) => {
@@ -97,15 +122,66 @@ export function AdminPanel({
     return `AC-${String(nextNum).padStart(2, '0')}`;
   }, [data.items.length]);
 
-  const handleSaveItem = async (payload: Partial<WorkItem>, editId?: string) => {
+  const handleSubmissionSettingsChange = (nextSettings: Record<string, WorkSubmissionSetting>) => {
+    onDataChange({
+      ...data,
+      submissionSettings: nextSettings,
+    });
+  };
+
+  const handleSaveItem = async (
+    payload: Partial<WorkItem>,
+    editId?: string,
+    submissionConfig?: WorkItemSubmissionConfig,
+  ) => {
     if (editId) {
       const res = await api.updateItem(editId, payload);
-      onDataChange(res.data);
+      let nextData = res.data;
+      if (submissionConfig) {
+        const nextSettings = await api.updateSubmissionSetting(editId, submissionConfig);
+        nextData = { ...nextData, submissionSettings: nextSettings };
+      }
+      onDataChange(nextData);
       onNotify('บันทึกการแก้ไขแล้ว');
     } else {
+      const existingIds = new Set(data.items.map((i) => i.id));
       const res = await api.createItem(payload);
-      onDataChange(res.data);
+      let nextData = res.data;
+      if (submissionConfig?.enabled) {
+        const createdItem = nextData.items.find((i) => !existingIds.has(i.id));
+        if (createdItem) {
+          const nextSettings = await api.updateSubmissionSetting(createdItem.id, submissionConfig);
+          nextData = { ...nextData, submissionSettings: nextSettings };
+        }
+      }
+      onDataChange(nextData);
       onNotify('เพิ่มรายการแล้ว');
+    }
+  };
+
+  const handleToggleSubmission = async (item: WorkItem) => {
+    const current = data.submissionSettings?.[item.id];
+    const nextEnabled = !current?.enabled;
+    setTogglingSubId(item.id);
+    try {
+      const nextSettings = await api.updateSubmissionSetting(item.id, {
+        enabled: nextEnabled,
+        deadline: current?.deadline || '',
+        note: current?.note || '',
+      });
+      onDataChange({
+        ...data,
+        submissionSettings: nextSettings,
+      });
+      onNotify(
+        nextEnabled
+          ? `เปิดรับส่งงาน “${item.title}” แล้ว`
+          : `ปิดรับส่งงาน “${item.title}” แล้ว`,
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'ไม่สามารถเปลี่ยนสถานะรับส่งงานได้', 'error');
+    } finally {
+      setTogglingSubId(null);
     }
   };
 
@@ -324,6 +400,12 @@ export function AdminPanel({
             {[
               { id: 'items' as const, label: 'รายการลิงก์', count: stats.total, icon: Link2 },
               {
+                id: 'submissions' as const,
+                label: 'ติดตามการส่งงาน',
+                count: stats.openSubmissions,
+                icon: ClipboardCheck,
+              },
+              {
                 id: 'units' as const,
                 label: 'บุคลากรและรหัสครู',
                 count: stats.totalMembers,
@@ -496,11 +578,12 @@ export function AdminPanel({
                   <tr className="border-b border-[#dce3ec] bg-[#F8FAFD] text-[14px] leading-[20px] font-medium text-[#64748b]">
                     <th className="w-16 px-4 py-2 text-center">ลำดับ</th>
                     <th className="px-4 py-2">ชื่องาน</th>
-                    <th className="w-44 px-4 py-2">หมวดหมู่</th>
-                    <th className="w-40 px-4 py-2">ลิงก์ปลายทาง</th>
-                    <th className="w-20 px-4 py-2 text-center">คลิก</th>
+                    <th className="w-40 px-4 py-2">หมวดหมู่</th>
+                    <th className="w-36 px-4 py-2">ลิงก์ปลายทาง</th>
+                    <th className="w-32 px-4 py-2 text-center">รับส่งงาน</th>
+                    <th className="w-16 px-4 py-2 text-center">คลิก</th>
                     <th className="w-24 px-4 py-2 text-center">สถานะ</th>
-                    <th className="w-36 px-4 py-2 text-right">จัดการ</th>
+                    <th className="w-32 px-4 py-2 text-right">จัดการ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E6EDF7]">
@@ -595,7 +678,25 @@ export function AdminPanel({
                           )}
                         </td>
 
-                        <td className="px-4 py-4 text-center align-top text-[14px] leading-[20px] text-[#64748b]">
+                        <td className="px-4 py-4 text-center align-top">
+                          <button
+                            type="button"
+                            disabled={togglingSubId === item.id}
+                            onClick={() => void handleToggleSubmission(item)}
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2.5 py-1 text-[13px] font-medium whitespace-nowrap transition-colors disabled:opacity-50 ${
+                              data.submissionSettings?.[item.id]?.enabled
+                                ? 'border-[#0f6741]/35 bg-[#ecfdf5] text-[#0f6741] hover:bg-[#d1fae5]'
+                                : 'border-[#cbd5e1] bg-white text-[#64748b] hover:bg-[#f8fafc] hover:text-[#1b1b1b]'
+                            }`}
+                          >
+                            <Upload className="h-3.5 w-3.5" />
+                            <span>
+                              {data.submissionSettings?.[item.id]?.enabled ? 'เปิดรับส่ง' : 'ปิด'}
+                            </span>
+                          </button>
+                        </td>
+
+                        <td className="px-4 py-4 text-center align-top text-[14px] leading-[20px] text-[#64748b] tabular-nums">
                           {item.clicks || 0}
                         </td>
 
@@ -649,7 +750,7 @@ export function AdminPanel({
                   {filteredItems.length === 0 && (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         className="px-4 py-8 text-center text-[14px] leading-[20px] text-[#64748b]"
                       >
                         ไม่พบรายการงานที่ค้นหา
@@ -660,6 +761,17 @@ export function AdminPanel({
               </table>
             </div>
           </div>
+        )}
+
+        {/* ================= TAB: SUBMISSIONS TRACKING REPORT ================= */}
+        {activeTab === 'submissions' && (
+          <AdminSubmissionsTab
+            items={data.items}
+            units={data.units}
+            submissionSettings={data.submissionSettings || {}}
+            onSettingsChange={handleSubmissionSettingsChange}
+            onNotify={onNotify}
+          />
         )}
 
         {/* ================= TAB: ACADEMIC TEAM & 8 SUBJECT GROUPS ================= */}
@@ -1141,6 +1253,9 @@ export function AdminPanel({
       <WorkItemModal
         open={modalOpen}
         item={editingItem}
+        submissionSetting={
+          editingItem ? data.submissionSettings?.[editingItem.id] || null : null
+        }
         categories={data.categories}
         nextAutoCode={nextAutoCode}
         onClose={() => setModalOpen(false)}

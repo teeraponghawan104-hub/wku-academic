@@ -1,17 +1,28 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ExternalLink, X } from 'lucide-react';
-import type { Category, WorkItem } from '../types';
+import type { Category, WorkItem, WorkSubmissionSetting } from '../types';
 import { analyzeDriveUrl } from '../lib/driveUtils';
 import { ACADEMIC_ICONS, WorkIcon } from '../lib/icons';
 import { ImageUploadField } from './ImageUploadField';
 
+export interface WorkItemSubmissionConfig {
+  enabled: boolean;
+  deadline: string;
+  note: string;
+}
+
 interface WorkItemModalProps {
   open: boolean;
   item: WorkItem | null;
+  submissionSetting?: WorkSubmissionSetting | null;
   categories: Category[];
   nextAutoCode: string;
   onClose: () => void;
-  onSave: (payload: Partial<WorkItem>, editId?: string) => Promise<void>;
+  onSave: (
+    payload: Partial<WorkItem>,
+    editId?: string,
+    submissionConfig?: WorkItemSubmissionConfig,
+  ) => Promise<void>;
 }
 
 const BADGE_PRESETS = ['', 'ส่งด่วน', '2569', 'สำคัญ', 'เปิดรับส่ง'];
@@ -19,6 +30,7 @@ const BADGE_PRESETS = ['', 'ส่งด่วน', '2569', 'สำคัญ', '
 export function WorkItemModal({
   open,
   item,
+  submissionSetting,
   categories,
   nextAutoCode,
   onClose,
@@ -36,6 +48,9 @@ export function WorkItemModal({
   const [badge, setBadge] = useState('');
   const [featured, setFeatured] = useState(false);
   const [isPublished, setIsPublished] = useState(true);
+  const [acceptsSubmissions, setAcceptsSubmissions] = useState(false);
+  const [submissionDeadline, setSubmissionDeadline] = useState('');
+  const [submissionNote, setSubmissionNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -55,6 +70,9 @@ export function WorkItemModal({
       setBadge(item.badge || '');
       setFeatured(Boolean(item.featured));
       setIsPublished(item.isPublished !== false);
+      setAcceptsSubmissions(Boolean(submissionSetting?.enabled));
+      setSubmissionDeadline(submissionSetting?.deadline || '');
+      setSubmissionNote(submissionSetting?.note || '');
     } else {
       setTitle('');
       setCode(nextAutoCode);
@@ -68,8 +86,11 @@ export function WorkItemModal({
       setBadge('');
       setFeatured(false);
       setIsPublished(true);
+      setAcceptsSubmissions(false);
+      setSubmissionDeadline('');
+      setSubmissionNote('');
     }
-  }, [open, item, categories, nextAutoCode]);
+  }, [open, item, submissionSetting, categories, nextAutoCode]);
 
   if (!open) return null;
 
@@ -107,6 +128,11 @@ export function WorkItemModal({
           isSample: false,
         },
         item?.id,
+        {
+          enabled: acceptsSubmissions,
+          deadline: submissionDeadline.trim(),
+          note: submissionNote.trim(),
+        },
       );
       onClose();
     } catch (err) {
@@ -369,8 +395,47 @@ export function WorkItemModal({
                   />
                   <span>แสดงบนหน้าเว็บ</span>
                 </label>
+
+                <label className="flex cursor-pointer items-center gap-2.5 text-[14px] leading-[20px] font-medium text-[#0f6741]">
+                  <input
+                    type="checkbox"
+                    checked={acceptsSubmissions}
+                    onChange={(e) => setAcceptsSubmissions(e.target.checked)}
+                    className="h-4 w-4 accent-[#0f6741]"
+                  />
+                  <span>เปิดปุ่ม “รับส่งงาน” จากครู</span>
+                </label>
               </div>
             </div>
+
+            {acceptsSubmissions && (
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#0f6741]/25 bg-[#ecfdf5]/60 p-4 sm:grid-cols-12">
+                <div className="sm:col-span-4">
+                  <label className="mb-1 block text-[13px] font-medium text-[#1b1b1b]">
+                    กำหนดส่ง (ถ้ามี)
+                  </label>
+                  <input
+                    type="date"
+                    value={submissionDeadline}
+                    onChange={(e) => setSubmissionDeadline(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13.5px] text-[#1b1b1b] tabular-nums focus:border-[#0058e0] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-8">
+                  <label className="mb-1 block text-[13px] font-medium text-[#1b1b1b]">
+                    คำชี้แจงการส่งงานสำหรับครู (ถ้ามี)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={300}
+                    value={submissionNote}
+                    onChange={(e) => setSubmissionNote(e.target.value)}
+                    placeholder="เช่น ส่งไฟล์ PDF แผนการสอนภาคเรียนที่ 2/2569 (ระบบจัดโฟลเดอร์ตามชื่อครูให้อัตโนมัติ)"
+                    className="h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13.5px] text-[#1b1b1b] placeholder:text-[#64748b] focus:border-[#0058e0] focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Footer */}

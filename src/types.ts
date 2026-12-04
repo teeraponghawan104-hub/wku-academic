@@ -99,6 +99,32 @@ export interface PortalUnit {
   tasks: UnitTask[];
 }
 
+export interface WorkSubmissionSetting {
+  workItemId: string;
+  enabled: boolean;
+  deadline: string;
+  note: string;
+  updatedAt: string;
+}
+
+export interface WorkSubmission {
+  id: string;
+  workItemId: string;
+  workItemTitle: string;
+  memberId: string;
+  teacherName: string;
+  unitId: string;
+  unitName: string;
+  folderPath: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  hasFile: boolean;
+  externalUrl: string;
+  note: string;
+  submittedAt: string;
+}
+
 export interface UsageStats {
   todayPageViews: number;
   todayVisitors: number;
@@ -113,6 +139,7 @@ export interface PublicPortalData {
   calendarEvents: CalendarEvent[];
   units: PortalUnit[];
   usageStats: UsageStats;
+  submissionSettings: Record<string, WorkSubmissionSetting>;
   updatedAt: string;
 }
 

@@ -1,11 +1,19 @@
-﻿import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
-import type { AdminPortalData, AuthRole, PublicPortalData, TeacherPortalData } from './types';
+import type {
+  AdminPortalData,
+  AuthRole,
+  PublicPortalData,
+  TeacherPortalData,
+  WorkItem,
+  WorkSubmission,
+} from './types';
 import { api } from './lib/api';
 import { PortalView } from './components/PortalView';
 import { AdminLogin } from './components/AdminLogin';
-import { AdminPanel } from './components/AdminPanel';
-import { TeacherPanel } from './components/TeacherPanel';
+import { AdminPanel, type AdminTab } from './components/AdminPanel';
+import { TeacherPanel, type TeacherTab } from './components/TeacherPanel';
+import { WorkSubmissionModal } from './components/WorkSubmissionModal';
 
 type RouteView = 'public' | 'portal';
 
@@ -37,11 +45,18 @@ export function App() {
   const [publicData, setPublicData] = useState<PublicPortalData | null>(null);
   const [adminData, setAdminData] = useState<AdminPortalData | null>(null);
   const [teacherData, setTeacherData] = useState<TeacherPortalData | null>(null);
+  const [teacherSubmissions, setTeacherSubmissions] = useState<WorkSubmission[]>([]);
   const [authRole, setAuthRole] = useState<AuthRole>(null);
   const [isDefaultPassword, setIsDefaultPassword] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+
+  // Contextual navigation & submission modal states
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('items');
+  const [teacherInitialTab, setTeacherInitialTab] = useState<TeacherTab>('submissions');
+  const [pendingSubmitItem, setPendingSubmitItem] = useState<WorkItem | null>(null);
+  const [portalSubmitItem, setPortalSubmitItem] = useState<WorkItem | null>(null);
 
   const showToast = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
     setToast({ message, tone });
@@ -90,16 +105,24 @@ export function App() {
       const admin = await api.getAdminData();
       setAdminData(admin);
       setTeacherData(null);
+      setTeacherSubmissions([]);
       setAuthRole('admin');
     } else if (status.authenticated && status.role === 'teacher') {
       const teacher = await api.getTeacherData();
       setTeacherData(teacher);
       setAdminData(null);
       setAuthRole('teacher');
+      try {
+        const subRes = await api.getMySubmissions();
+        setTeacherSubmissions(subRes.submissions);
+      } catch {
+        setTeacherSubmissions([]);
+      }
     } else {
       setAuthRole(null);
       setAdminData(null);
       setTeacherData(null);
+      setTeacherSubmissions([]);
     }
   }, []);
 
@@ -109,10 +132,7 @@ export function App() {
       setLoading(true);
       setLoadError('');
       try {
-        await loadPublicData();
-        if (route === 'portal') {
-          await loadSession();
-        }
+        await Promise.all([loadPublicData(), loadSession()]);
       } catch (err) {
         if (active) {
           setLoadError(err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลเว็บไซต์ได้');
@@ -124,11 +144,17 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [route, loadPublicData, loadSession]);
+  }, [loadPublicData, loadSession]);
 
   const handleLoginSuccess = async (role: Exclude<AuthRole, null>) => {
     try {
       await loadSession();
+      if (role === 'teacher' && pendingSubmitItem) {
+        setTeacherInitialTab('submissions');
+      } else if (role === 'admin' && pendingSubmitItem) {
+        setAdminInitialTab('submissions');
+        setPendingSubmitItem(null);
+      }
       showToast(role === 'teacher' ? 'เข้าสู่ระบบครูเรียบร้อยแล้ว' : 'เข้าสู่ระบบผู้ดูแลแล้ว');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'โหลดข้อมูลไม่สำเร็จ', 'error');
@@ -145,6 +171,7 @@ export function App() {
       calendarEvents: next.calendarEvents,
       units: next.units,
       usageStats: next.usageStats,
+      submissionSettings: next.submissionSettings,
       updatedAt: next.updatedAt,
     });
   };
@@ -161,14 +188,37 @@ export function App() {
     });
   };
 
+  const handleRequestSubmitWork = (item: WorkItem) => {
+    if (authRole === 'teacher' && teacherData) {
+      setPortalSubmitItem(item);
+      return;
+    }
+    if (authRole === 'admin') {
+      setAdminInitialTab('submissions');
+      navigate('portal');
+      showToast('คุณเข้าสู่ระบบเป็นผู้ดูแลระบบ เปิดหน้าติดตามการส่งงานให้แล้ว');
+      return;
+    }
+    setPendingSubmitItem(item);
+    navigate('portal');
+  };
+
   const handleLogout = () => {
     api.logout();
     setAuthRole(null);
     setAdminData(null);
     setTeacherData(null);
+    setTeacherSubmissions([]);
+    setPendingSubmitItem(null);
+    setPortalSubmitItem(null);
     showToast('ออกจากระบบแล้ว');
     navigate('public');
   };
+
+  const submittedItemIds = useMemo(
+    () => new Set(teacherSubmissions.map((sub) => sub.workItemId)),
+    [teacherSubmissions],
+  );
 
   if (loading && !publicData) {
     return (
@@ -204,14 +254,24 @@ export function App() {
       {route === 'portal' && authRole === 'admin' && adminData ? (
         <AdminPanel
           data={adminData}
+          initialTab={adminInitialTab}
           onDataChange={handleAdminDataChange}
-          onViewPublic={() => navigate('public')}
+          onViewPublic={() => {
+            setAdminInitialTab('items');
+            navigate('public');
+          }}
           onLogout={handleLogout}
           onNotify={showToast}
         />
       ) : route === 'portal' && authRole === 'teacher' && teacherData ? (
         <TeacherPanel
           data={teacherData}
+          workItems={publicData.items}
+          submissionSettings={publicData.submissionSettings}
+          initialTab={teacherInitialTab}
+          initialSubmitItemId={pendingSubmitItem?.id || null}
+          onClearInitialSubmitItem={() => setPendingSubmitItem(null)}
+          onSubmissionsUpdated={setTeacherSubmissions}
           onDataChange={handleTeacherDataChange}
           onViewPublic={() => navigate('public')}
           onLogout={handleLogout}
@@ -219,17 +279,55 @@ export function App() {
         />
       ) : (
         <>
-          <PortalView data={publicData} onOpenAdmin={() => navigate('portal')} />
+          <PortalView
+            data={publicData}
+            authRole={authRole}
+            currentTeacherName={teacherData?.member.fullName || null}
+            submittedItemIds={submittedItemIds}
+            onOpenAdmin={() => {
+              setPendingSubmitItem(null);
+              navigate('portal');
+            }}
+            onRequestSubmitWork={handleRequestSubmitWork}
+          />
           {route === 'portal' && (
             <AdminLogin
               settings={publicData.settings}
               units={publicData.units}
               isDefaultPassword={isDefaultPassword}
+              pendingSubmitItemTitle={pendingSubmitItem?.title || null}
               onSuccess={handleLoginSuccess}
-              onBack={() => navigate('public')}
+              onBack={() => {
+                setPendingSubmitItem(null);
+                navigate('public');
+              }}
             />
           )}
         </>
+      )}
+
+      {authRole === 'teacher' && teacherData && (
+        <WorkSubmissionModal
+          open={Boolean(portalSubmitItem)}
+          item={portalSubmitItem}
+          setting={
+            portalSubmitItem
+              ? publicData.submissionSettings?.[portalSubmitItem.id] || null
+              : null
+          }
+          teacherName={teacherData.member.fullName}
+          unitName={teacherData.unit.shortName || teacherData.unit.name}
+          existingSubmissions={
+            portalSubmitItem
+              ? teacherSubmissions.filter((sub) => sub.workItemId === portalSubmitItem.id)
+              : []
+          }
+          onClose={() => setPortalSubmitItem(null)}
+          onSubmitted={(created) => {
+            setTeacherSubmissions((prev) => [created, ...prev]);
+            showToast(`ส่งงาน “${created.workItemTitle}” เรียบร้อยแล้ว`);
+          }}
+        />
       )}
 
       {toast && (
