@@ -391,9 +391,9 @@ async function optimizeImageForUpload(file: File): Promise<{ blob: Blob; ext: st
     const objectUrl = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
-      const maxDim = 1280;
+      const maxDim = 2048;
       const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      if (scale === 1 && file.size <= 1_500_000) {
+      if (scale === 1 && file.size <= 3_000_000) {
         const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
         resolve({ blob: file, ext, contentType: mime || 'image/jpeg' });
         return;
@@ -409,6 +409,8 @@ async function optimizeImageForUpload(file: File): Promise<{ blob: Blob; ext: st
         resolve({ blob: file, ext, contentType: mime || 'image/jpeg' });
         return;
       }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, w, h);
       const outMime = mime === 'image/png' ? 'image/png' : 'image/webp';
       const outExt = outMime === 'image/png' ? 'png' : 'webp';
@@ -422,7 +424,7 @@ async function optimizeImageForUpload(file: File): Promise<{ blob: Blob; ext: st
           }
         },
         outMime,
-        0.86,
+        0.92,
       );
     };
     img.onerror = () => {
@@ -435,12 +437,18 @@ async function optimizeImageForUpload(file: File): Promise<{ blob: Blob; ext: st
 }
 
 export const api = {
-  uploadImage: async (file: File, folder = 'general'): Promise<string> => {
+  uploadImage: async (
+    file: File,
+    folder = 'general',
+    options?: { preserveOriginal?: boolean },
+  ): Promise<string> => {
     if (!file.type.startsWith('image/')) {
       throw new Error('กรุณาเลือกไฟล์รูปภาพเท่านั้น (JPG, PNG, WebP, GIF, SVG)');
     }
-    if (file.size > 5 * 1024 * 1024) {
-      throw new Error('ขนาดรูปภาพต้องไม่เกิน 5 MB');
+    const preserveOriginal = Boolean(options?.preserveOriginal);
+    const maxBytes = preserveOriginal ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      throw new Error(`ขนาดรูปภาพต้องไม่เกิน ${preserveOriginal ? '10' : '5'} MB`);
     }
 
     const { data: userCheck, error: userErr } = await supabase.auth.getUser();
@@ -459,7 +467,28 @@ export const api = {
       throw new Error('บัญชีนี้ไม่มีสิทธิ์อัปโหลดรูปภาพ');
     }
 
-    const { blob, ext, contentType } = await optimizeImageForUpload(file);
+    let blob: Blob;
+    let ext: string;
+    let contentType: string;
+
+    if (preserveOriginal) {
+      const mime = file.type.toLowerCase();
+      ext =
+        mime === 'image/png'
+          ? 'png'
+          : mime === 'image/webp'
+            ? 'webp'
+            : mime === 'image/svg+xml'
+              ? 'svg'
+              : mime === 'image/gif'
+                ? 'gif'
+                : 'jpg';
+      blob = file;
+      contentType = mime || 'image/jpeg';
+    } else {
+      ({ blob, ext, contentType } = await optimizeImageForUpload(file));
+    }
+
     const safeFolder = folder.replace(/[^a-z0-9-_]/gi, '') || 'general';
     const fileName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
     const filePath = adminRow

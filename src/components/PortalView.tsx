@@ -505,22 +505,22 @@ export const PortalView: React.FC<PortalViewProps> = ({
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#1b1b1b]">
       {/* 1. Sky-Blue School Header Banner (#0099ff + Optional Custom Banner Image) */}
-      <header className="relative overflow-hidden bg-[#0099ff] text-white">
+      <header className="relative flex items-center overflow-hidden bg-[#0099ff] text-white sm:min-h-[148px]">
         {headerBannerSrc && (
           <>
             <img
               src={headerBannerSrc}
               alt="ภาพปกโรงเรียน"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-top"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#002870]/85 via-[#003d99]/62 via-40% to-transparent to-58%"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#003594]/62 via-[#0052cc]/26 via-34% to-transparent to-54%"
             />
           </>
         )}
 
-        <div className="relative mx-auto flex max-w-[1170px] items-center gap-4 px-4 py-3.5 sm:gap-5">
+        <div className="relative mx-auto flex w-full max-w-[1170px] items-center gap-4 px-4 py-3.5 sm:gap-5">
           <div className="hidden sm:block">
             <SchoolCrest
               logoUrl={settings.logoUrl}
@@ -539,10 +539,10 @@ export const PortalView: React.FC<PortalViewProps> = ({
           </div>
 
           <div className="min-w-0 flex-1">
-            <h1 className="inline-block border-b border-white/90 pb-1 text-[20px] leading-tight font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)] sm:text-[24px]">
+            <h1 className="inline-block border-b border-white/90 pb-1 text-[20px] leading-tight font-bold text-white [text-shadow:0_1px_4px_rgba(0,22,66,0.85),0_2px_10px_rgba(0,22,66,0.45)] sm:text-[24px]">
               {settings.schoolName}
             </h1>
-            <p className="mt-1 text-[13px] leading-snug font-medium text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.68)] sm:text-[14px]">
+            <p className="mt-1 text-[13px] leading-snug font-medium text-white [text-shadow:0_1px_4px_rgba(0,22,66,0.9),0_2px_8px_rgba(0,22,66,0.5)] sm:text-[14px]">
               {settings.departmentName || 'กลุ่มบริหารงานวิชาการ'} •{' '}
               {settings.affiliation || 'สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาศรีสะเกษ ยโสธร'}
             </p>

@@ -41,7 +41,9 @@ export function ImageUploadField({
     setError('');
     setUploading(true);
     try {
-      const publicUrl = await api.uploadImage(file, folder);
+      const publicUrl = await api.uploadImage(file, folder, {
+        preserveOriginal: shape === 'banner' || folder === 'branding',
+      });
       onChange(publicUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'อัปโหลดรูปไม่สำเร็จ');
