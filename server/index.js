@@ -362,7 +362,9 @@ if (fs.existsSync(DIST_DIR)) {
   });
 }
 
-const PORT = Number(process.env.PORT) || 3001;
+const PORT =
+  Number(process.env.API_PORT) ||
+  (process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 3001 : 3001);
 app.listen(PORT, () => {
   console.log(`[Worakhun Academic Portal] API listening on http://localhost:${PORT}`);
 });

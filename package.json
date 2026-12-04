@@ -6,8 +6,8 @@
   "description": "ศูนย์รวมเอกสารและลิงก์งานกลุ่มบริหารวิชาการ โรงเรียนวรคุณอุปถัมภ์",
   "scripts": {
     "dev": "concurrently -k -n API,WEB -c green,cyan \"npm run dev:server\" \"npm run dev:client\"",
-    "dev:server": "node --watch server/index.js",
-    "dev:client": "vite",
+    "dev:server": "API_PORT=3001 node --watch server/index.js",
+    "dev:client": "vite --port 3000 --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "start": "node server/index.js"
   },
