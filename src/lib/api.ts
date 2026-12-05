@@ -17,6 +17,20 @@ import type {
   WorkSubmissionSetting,
 } from '../types';
 import { supabase } from './supabase';
+import {
+  SUBCFG_ID_PREFIX,
+  SUBREC_ID_PREFIX,
+  buildClientZipBytes,
+  buildSubmissionConfigTaskId,
+  isInternalSubmissionTaskRow,
+  parseSubmissionRecordsFromTaskRows,
+  parseSubmissionSettingsFromTaskRows,
+  serializeSubmissionRecordRow,
+  serializeSubmissionSettingRow,
+  toPublicWorkSubmission,
+  type RawUnitTaskLike,
+  type StoredSubmissionPayload,
+} from './supabaseSubmissions';
 
 async function getSupabaseAccessToken(): Promise<string> {
   const { data } = await supabase.auth.getSession();
@@ -287,6 +301,9 @@ function mapUnits(
   const tasksByMember = new Map<string, UnitTask[]>();
 
   for (const row of taskRows) {
+    if (isInternalSubmissionTaskRow(row)) {
+      continue;
+    }
     const task: UnitTask = {
       id: row.id,
       unitId: row.unit_id,
@@ -600,6 +617,10 @@ export const api = {
         .sort()
         .pop() || settingsRow.updated_at;
 
+    const supabaseSubmissionSettings = parseSubmissionSettingsFromTaskRows(
+      taskRows as unknown as RawUnitTaskLike[],
+    );
+
     return {
       settings: mapSettings(settingsRow),
       categories: ((categoriesRes.data || []) as CategoryRow[]).map(mapCategory),
@@ -607,7 +628,10 @@ export const api = {
       calendarEvents: eventRows.map(mapCalendarEvent),
       units: mapUnits(unitRows, memberRows, taskRows),
       usageStats: computeUsageStats(visitRows),
-      submissionSettings: submissionMeta.settings,
+      submissionSettings: {
+        ...submissionMeta.settings,
+        ...supabaseSubmissionSettings,
+      },
       driveRelayActive: submissionMeta.driveRelayActive,
       updatedAt: latestUpdate,
     };
@@ -1008,6 +1032,10 @@ export const api = {
         .sort()
         .pop() || settingsRow.updated_at;
 
+    const supabaseSubmissionSettings = parseSubmissionSettingsFromTaskRows(
+      taskRows as unknown as RawUnitTaskLike[],
+    );
+
     return {
       settings: mapSettings(settingsRow),
       categories: ((categoriesRes.data || []) as CategoryRow[]).map(mapCategory),
@@ -1015,7 +1043,10 @@ export const api = {
       calendarEvents: eventRows.map(mapCalendarEvent),
       units: mapUnits(unitRows, memberRows, taskRows),
       usageStats: computeUsageStats(visitRows),
-      submissionSettings: submissionMeta.settings,
+      submissionSettings: {
+        ...submissionMeta.settings,
+        ...supabaseSubmissionSettings,
+      },
       driveRelayActive: submissionMeta.driveRelayActive,
       teacherPins,
       authInfo: {
@@ -1745,28 +1776,45 @@ export const api = {
     return { data: await api.getAdminData() };
   },
 
-  // --- Work Submissions & Tracking (Server-Verified Supabase Auth) ---
+  // --- Work Submissions & Tracking (Supabase-Native for Vercel & Local Parity) ---
   getSubmissionSettings: async (): Promise<Record<string, WorkSubmissionSetting>> => {
-    const meta = await fetchSubmissionMetaSafe();
-    return meta.settings;
+    const [{ data: rows }, meta] = await Promise.all([
+      supabase.from('unit_tasks').select('*').like('id', `${SUBCFG_ID_PREFIX}%`),
+      fetchSubmissionMetaSafe(),
+    ]);
+    const fromSupabase = parseSubmissionSettingsFromTaskRows(
+      (rows || []) as unknown as RawUnitTaskLike[],
+    );
+    return {
+      ...meta.settings,
+      ...fromSupabase,
+    };
   },
 
   getDriveRelayConfig: async (): Promise<DriveRelayAdminConfig> => {
-    const token = await getSupabaseAccessToken();
-    const res = await fetch('/api/submissions/drive-relay', {
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    const body = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      driveRelay?: DriveRelayAdminConfig;
-    };
-    if (!res.ok || !body.driveRelay) {
-      throw new Error(body.error || 'ไม่สามารถโหลดการตั้งค่าตัวช่วย Google Drive ได้');
+    try {
+      const token = await getSupabaseAccessToken();
+      const res = await fetch('/api/submissions/drive-relay', {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (res.ok) {
+        const body = (await res.json().catch(() => ({}))) as {
+          driveRelay?: DriveRelayAdminConfig;
+        };
+        if (body.driveRelay) return body.driveRelay;
+      }
+    } catch {
+      // Fall through to default disabled config when running on static Vercel hosting
     }
-    return body.driveRelay;
+    return {
+      enabled: false,
+      webAppUrl: '',
+      sharedSecret: '',
+      updatedAt: '',
+    };
   },
 
   updateDriveRelayConfig: async (payload: {
@@ -1882,55 +1930,108 @@ export const api = {
     workItemId: string,
     payload: { enabled: boolean; deadline?: string; note?: string; targetDriveUrl?: string },
   ): Promise<Record<string, WorkSubmissionSetting>> => {
-    const token = await getSupabaseAccessToken();
-    const bodyPayload: Record<string, unknown> = {
-      enabled: Boolean(payload.enabled),
-      deadline: (payload.deadline || '').trim(),
-      note: (payload.note || '').trim(),
-    };
-    if (payload.targetDriveUrl !== undefined) {
-      bodyPayload.targetDriveUrl = payload.targetDriveUrl.trim();
+    const cleanId = workItemId.trim();
+    if (!cleanId) {
+      throw new Error('ไม่พบรหัสรายการงาน');
     }
-    const res = await fetch(`/api/submissions/settings/${encodeURIComponent(workItemId)}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(bodyPayload),
+
+    const { data: userData, error: userErr } = await supabase.auth.getUser();
+    if (userErr || !userData.user) {
+      throw new Error('เซสชันหมดอายุ กรุณาเข้าสู่ระบบผู้ดูแลใหม่อีกครั้ง');
+    }
+
+    const configTaskId = buildSubmissionConfigTaskId(cleanId);
+    const [{ data: existingRow }, { data: unitRows }] = await Promise.all([
+      supabase.from('unit_tasks').select('*').eq('id', configTaskId).maybeSingle(),
+      supabase.from('portal_units').select('id').order('sort_order', { ascending: true }).limit(5),
+    ]);
+
+    const preferredUnitId =
+      existingRow?.unit_id ||
+      unitRows?.find((u) => u.id === 'unit-academic')?.id ||
+      unitRows?.[0]?.id ||
+      'unit-academic';
+
+    let existingTargetDriveUrl = '';
+    if (existingRow) {
+      const parsed = parseSubmissionSettingsFromTaskRows([
+        existingRow as unknown as RawUnitTaskLike,
+      ]);
+      existingTargetDriveUrl = parsed[cleanId]?.targetDriveUrl || '';
+    }
+
+    const row = serializeSubmissionSettingRow({
+      workItemId: cleanId,
+      unitId: preferredUnitId,
+      enabled: payload.enabled,
+      deadline: payload.deadline,
+      note: payload.note,
+      targetDriveUrl: payload.targetDriveUrl,
+      existingTargetDriveUrl,
     });
-    const body = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      settings?: Record<string, WorkSubmissionSetting>;
-    };
-    if (!res.ok) {
-      throw new Error(body.error || 'ไม่สามารถบันทึกการตั้งค่าการรับส่งงานได้');
+
+    const { error: upsertErr } = await supabase.from('unit_tasks').upsert(row);
+    if (upsertErr) {
+      throw new Error(`ไม่สามารถบันทึกการตั้งค่าการรับส่งงานได้: ${upsertErr.message}`);
     }
-    return body.settings || {};
+
+    // Best-effort sync with local Express store when running in local dev environment
+    try {
+      const token = await getSupabaseAccessToken();
+      await fetch(`/api/submissions/settings/${encodeURIComponent(cleanId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          enabled: Boolean(payload.enabled),
+          deadline: (payload.deadline || '').trim(),
+          note: (payload.note || '').trim(),
+          ...(payload.targetDriveUrl !== undefined
+            ? { targetDriveUrl: payload.targetDriveUrl.trim() }
+            : {}),
+        }),
+      });
+    } catch {
+      // Ignore on static Vercel hosting
+    }
+
+    return api.getSubmissionSettings();
   },
 
   getMySubmissions: async (): Promise<{
     settings: Record<string, WorkSubmissionSetting>;
     submissions: WorkSubmission[];
   }> => {
-    const token = await getSupabaseAccessToken();
-    const res = await fetch('/api/submissions/mine', {
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    const body = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      settings?: Record<string, WorkSubmissionSetting>;
-      submissions?: WorkSubmission[];
-    };
-    if (!res.ok) {
-      throw new Error(body.error || 'ไม่สามารถโหลดประวัติการส่งงานได้');
+    const { data: userData, error: userErr } = await supabase.auth.getUser();
+    if (userErr || !userData.user) {
+      throw new Error('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
     }
+
+    const [{ data: memberRow }, { data: taskRows }] = await Promise.all([
+      supabase
+        .from('unit_members')
+        .select('id')
+        .eq('auth_user_id', userData.user.id)
+        .maybeSingle(),
+      supabase
+        .from('unit_tasks')
+        .select('*')
+        .or(`id.like.${SUBCFG_ID_PREFIX}%,id.like.${SUBREC_ID_PREFIX}%`),
+    ]);
+
+    const rawRows = (taskRows || []) as unknown as RawUnitTaskLike[];
+    const settings = parseSubmissionSettingsFromTaskRows(rawRows);
+    const allRecords = parseSubmissionRecordsFromTaskRows(rawRows);
+    const myMemberId = memberRow?.id || `admin-${userData.user.id}`;
+    const mySubmissions = allRecords
+      .filter((rec) => rec.memberId === myMemberId || rec.memberId === memberRow?.id)
+      .map(toPublicWorkSubmission);
+
     return {
-      settings: body.settings || {},
-      submissions: Array.isArray(body.submissions) ? body.submissions : [],
+      settings,
+      submissions: mySubmissions,
     };
   },
 
@@ -1938,24 +2039,22 @@ export const api = {
     settings: Record<string, WorkSubmissionSetting>;
     submissions: WorkSubmission[];
   }> => {
-    const token = await getSupabaseAccessToken();
-    const res = await fetch('/api/submissions/admin', {
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    const body = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      settings?: Record<string, WorkSubmissionSetting>;
-      submissions?: WorkSubmission[];
-    };
-    if (!res.ok) {
-      throw new Error(body.error || 'ไม่สามารถโหลดรายงานการส่งงานได้');
+    const { data: taskRows, error } = await supabase
+      .from('unit_tasks')
+      .select('*')
+      .or(`id.like.${SUBCFG_ID_PREFIX}%,id.like.${SUBREC_ID_PREFIX}%`);
+
+    if (error) {
+      throw new Error(`ไม่สามารถโหลดรายงานการส่งงานได้: ${error.message}`);
     }
+
+    const rawRows = (taskRows || []) as unknown as RawUnitTaskLike[];
+    const settings = parseSubmissionSettingsFromTaskRows(rawRows);
+    const submissions = parseSubmissionRecordsFromTaskRows(rawRows).map(toPublicWorkSubmission);
+
     return {
-      settings: body.settings || {},
-      submissions: Array.isArray(body.submissions) ? body.submissions : [],
+      settings,
+      submissions,
     };
   },
 
@@ -1973,7 +2072,11 @@ export const api = {
     } | null;
     note?: string;
   }): Promise<WorkSubmission> => {
-    const token = await getSupabaseAccessToken();
+    const cleanWorkItemId = (payload.workItemId || '').trim();
+    if (!cleanWorkItemId) {
+      throw new Error('ไม่พบรหัสรายการงานที่ต้องการส่ง');
+    }
+
     const cleanUrl = (payload.externalUrl || '').trim();
     const directDrive = payload.directDriveUpload || null;
     const driveUploaded = Boolean(payload.driveUploaded || directDrive);
@@ -1981,123 +2084,257 @@ export const api = {
       throw new Error('ลิงก์เอกสารแนบต้องขึ้นต้นด้วย https:// หรือ http://');
     }
 
-    let fileName = '';
-    let mimeType = '';
-    let contentBase64 = '';
-
-    if (payload.file) {
-      if (payload.file.size > 15 * 1024 * 1024) {
-        if (!directDrive) {
-          throw new Error('ขนาดไฟล์ต้องไม่เกิน 15 MB (หรือเข้าสู่ระบบ Google Drive เพื่อส่งไฟล์ขนาดใหญ่กว่า 15 MB)');
-        }
-      } else {
-        fileName = payload.file.name;
-        mimeType = payload.file.type || 'application/octet-stream';
-        contentBase64 = await fileToBase64(payload.file);
-      }
-    }
-
-    if (!fileName && !directDrive && !cleanUrl && !driveUploaded) {
+    if (!payload.file && !directDrive && !cleanUrl && !driveUploaded) {
       throw new Error('กรุณาเลือกไฟล์งาน แนบลิงก์เอกสาร หรือยืนยันการส่งเข้าโฟลเดอร์ Google Drive');
     }
 
-    const res = await fetch('/api/submissions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        workItemId: payload.workItemId,
-        fileName,
-        mimeType,
-        contentBase64,
-        externalUrl: cleanUrl,
-        driveUploaded,
-        driveFileUrl: directDrive?.driveFileUrl || '',
-        driveFolderUrl: directDrive?.driveFolderUrl || '',
-        directDriveFileName: directDrive?.fileName || '',
-        directDriveFileSize: directDrive?.fileSize || 0,
-        directDriveMimeType: directDrive?.mimeType || '',
-        note: (payload.note || '').trim(),
-      }),
-    });
-    const body = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      submission?: WorkSubmission;
-    };
-    if (!res.ok || !body.submission) {
-      throw new Error(body.error || 'ส่งงานไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    const { data: userData, error: userErr } = await supabase.auth.getUser();
+    if (userErr || !userData.user) {
+      throw new Error('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
     }
-    return body.submission;
+
+    const userId = userData.user.id;
+    const [{ data: adminRow }, { data: memberRow }, { data: itemRow }, { data: unitRows }] =
+      await Promise.all([
+        supabase.from('portal_admins').select('user_id').eq('user_id', userId).maybeSingle(),
+        supabase
+          .from('unit_members')
+          .select('id, full_name, unit_id, position')
+          .eq('auth_user_id', userId)
+          .maybeSingle(),
+        supabase
+          .from('work_items')
+          .select('id, code, title')
+          .eq('id', cleanWorkItemId)
+          .maybeSingle(),
+        supabase.from('portal_units').select('id, name, short_name'),
+      ]);
+
+    if (!adminRow && !memberRow) {
+      throw new Error('บัญชีนี้ไม่มีสิทธิ์ส่งงานในระบบ');
+    }
+    if (!itemRow) {
+      throw new Error('ไม่พบรายการงานที่ต้องการส่ง');
+    }
+
+    const unitMap = new Map(
+      (unitRows || []).map((u) => [u.id, u.short_name || u.name || '']),
+    );
+    const fallbackUnitId =
+      unitRows?.find((u) => u.id === 'unit-academic')?.id ||
+      unitRows?.[0]?.id ||
+      'unit-academic';
+
+    const effectiveUnitId = memberRow?.unit_id || fallbackUnitId;
+    const effectiveMemberId = memberRow?.id || '';
+    const teacherName = memberRow?.full_name || 'ผู้ดูแลระบบ';
+    const unitName = unitMap.get(effectiveUnitId) || 'กลุ่มบริหารงานวิชาการ';
+    const position = memberRow?.position || '';
+
+    const subId = `${SUBREC_ID_PREFIX}${crypto.randomUUID().slice(0, 12)}`;
+    let fileName = directDrive?.fileName || '';
+    let fileSize = directDrive?.fileSize || 0;
+    let mimeType = directDrive?.mimeType || '';
+    let storagePath = '';
+    let storagePublicUrl = '';
+    let inlineBase64 = '';
+
+    // When a file is selected and was NOT already uploaded directly to Google Drive,
+    // store it in Supabase Storage (`portal-media`) under the caller's authorized prefix.
+    if (payload.file && !directDrive) {
+      if (payload.file.size > 15 * 1024 * 1024) {
+        throw new Error(
+          'ขนาดไฟล์ต้องไม่เกิน 15 MB (หรือเข้าสู่ระบบ Google Drive เพื่อส่งไฟล์ขนาดใหญ่ถึง 50 MB)',
+        );
+      }
+      fileName = payload.file.name;
+      fileSize = payload.file.size;
+      mimeType = payload.file.type || 'application/octet-stream';
+
+      const extMatch = /\.([a-z0-9]{1,8})$/i.exec(fileName);
+      const safeExt = extMatch ? extMatch[1].toLowerCase() : 'bin';
+      const candidatePath = adminRow
+        ? `submissions/${subId}.${safeExt}`
+        : `teachers/${userId}/submissions/${subId}.${safeExt}`;
+
+      let uploadRes = await supabase.storage
+        .from('portal-media')
+        .upload(candidatePath, payload.file, {
+          upsert: true,
+          contentType: mimeType,
+        });
+
+      // If bucket restricts MIME types to image/*, store raw bytes with image/png content-type
+      if (uploadRes.error) {
+        uploadRes = await supabase.storage
+          .from('portal-media')
+          .upload(candidatePath, payload.file, {
+            upsert: true,
+            contentType: 'image/png',
+          });
+      }
+
+      if (!uploadRes.error) {
+        storagePath = candidatePath;
+        const { data: pubData } = supabase.storage
+          .from('portal-media')
+          .getPublicUrl(candidatePath);
+        storagePublicUrl = pubData.publicUrl;
+      } else if (payload.file.size <= 4 * 1024 * 1024) {
+        inlineBase64 = await fileToBase64(payload.file);
+      } else {
+        throw new Error(
+          `อัปโหลดไฟล์งานไม่สำเร็จ (${uploadRes.error.message}) กรุณาเข้าสู่ระบบ Google Drive ด้านบนเพื่อส่งไฟล์เข้าโฟลเดอร์ Drive โดยตรง`,
+        );
+      }
+    }
+
+    const { row, record } = serializeSubmissionRecordRow({
+      id: subId,
+      workItemId: itemRow.id,
+      workItemTitle: itemRow.title,
+      workItemCode: itemRow.code || '',
+      memberId: effectiveMemberId,
+      teacherName,
+      unitId: effectiveUnitId,
+      unitName,
+      position,
+      fileName,
+      fileSize,
+      mimeType,
+      storagePath,
+      storagePublicUrl,
+      inlineBase64,
+      externalUrl: cleanUrl,
+      driveUploaded,
+      driveFileUrl: directDrive?.driveFileUrl || '',
+      driveFolderUrl: directDrive?.driveFolderUrl || '',
+      note: payload.note,
+    });
+
+    const { error: insertErr } = await supabase.from('unit_tasks').insert(row);
+    if (insertErr) {
+      throw new Error(`ส่งงานไม่สำเร็จ: ${insertErr.message}`);
+    }
+
+    return toPublicWorkSubmission(record);
   },
 
   attachSubmissionDriveLink: async (
     submissionId: string,
     payload: { driveFileUrl: string; driveFolderUrl?: string },
   ): Promise<WorkSubmission> => {
-    const token = await getSupabaseAccessToken();
-    const res = await fetch(`/api/submissions/${encodeURIComponent(submissionId)}/drive-link`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        driveFileUrl: payload.driveFileUrl,
-        driveFolderUrl: payload.driveFolderUrl || '',
-      }),
-    });
-    const body = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      submission?: WorkSubmission;
-    };
-    if (!res.ok || !body.submission) {
-      throw new Error(body.error || 'ไม่สามารถบันทึกลิงก์ Google Drive ของไฟล์งานนี้ได้');
+    const cleanId = submissionId.trim();
+    const { data: row, error } = await supabase
+      .from('unit_tasks')
+      .select('*')
+      .eq('id', cleanId)
+      .maybeSingle();
+
+    if (error || !row) {
+      throw new Error('ไม่พบรายการส่งงานที่ต้องการอัปเดตลิงก์ Google Drive');
     }
-    return body.submission;
+
+    const parsedList = parseSubmissionRecordsFromTaskRows([row as unknown as RawUnitTaskLike]);
+    const existing = parsedList[0];
+    if (!existing) {
+      throw new Error('ข้อมูลรายการส่งงานไม่สมบูรณ์');
+    }
+
+    const updatedRecord: StoredSubmissionPayload = {
+      ...existing,
+      driveUploaded: true,
+      driveFileUrl: payload.driveFileUrl.trim(),
+      driveFolderUrl: (payload.driveFolderUrl || '').trim() || existing.driveFolderUrl,
+    };
+
+    const { error: updateErr } = await supabase
+      .from('unit_tasks')
+      .update({
+        description: JSON.stringify(updatedRecord),
+        drive_url: updatedRecord.driveFileUrl || row.drive_url || '',
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', cleanId);
+
+    if (updateErr) {
+      throw new Error(`ไม่สามารถบันทึกลิงก์ Google Drive ของไฟล์งานนี้ได้: ${updateErr.message}`);
+    }
+
+    return toPublicWorkSubmission(updatedRecord);
   },
 
   fetchSubmissionFileBlob: async (submissionId: string): Promise<Blob> => {
-    const token = await getSupabaseAccessToken();
-    const res = await fetch(`/api/submissions/files/${encodeURIComponent(submissionId)}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(body.error || 'ไม่สามารถดึงไฟล์งานจากเซิร์ฟเวอร์ได้');
+    const cleanId = submissionId.trim();
+    const { data: row } = await supabase
+      .from('unit_tasks')
+      .select('*')
+      .eq('id', cleanId)
+      .maybeSingle();
+
+    if (row) {
+      const parsed = parseSubmissionRecordsFromTaskRows([row as unknown as RawUnitTaskLike])[0];
+      if (parsed) {
+        const targetMime = parsed.mimeType || 'application/octet-stream';
+        if (parsed.storagePath) {
+          const { data: downloaded } = await supabase.storage
+            .from('portal-media')
+            .download(parsed.storagePath);
+          if (downloaded) {
+            const ab = await downloaded.arrayBuffer();
+            return new Blob([ab], { type: targetMime });
+          }
+        }
+        if (parsed.storagePublicUrl) {
+          const res = await fetch(parsed.storagePublicUrl);
+          if (res.ok) {
+            const ab = await res.arrayBuffer();
+            return new Blob([ab], { type: targetMime });
+          }
+        }
+        if (parsed.inlineBase64) {
+          const bin = atob(parsed.inlineBase64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) {
+            bytes[i] = bin.charCodeAt(i);
+          }
+          return new Blob([bytes], { type: targetMime });
+        }
+      }
     }
-    return res.blob();
+
+    throw new Error('ไม่พบไฟล์งานในระบบ (ไฟล์อาจถูกส่งเข้าโฟลเดอร์ Google Drive โดยตรงแล้ว)');
   },
 
   deleteSubmission: async (submissionId: string): Promise<void> => {
-    const token = await getSupabaseAccessToken();
-    const res = await fetch(`/api/submissions/${encodeURIComponent(submissionId)}`, {
-      method: 'DELETE',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      throw new Error(body.error || 'ลบรายการส่งงานไม่สำเร็จ');
+    const cleanId = submissionId.trim();
+    const { data: row } = await supabase
+      .from('unit_tasks')
+      .select('*')
+      .eq('id', cleanId)
+      .maybeSingle();
+
+    if (row) {
+      const parsed = parseSubmissionRecordsFromTaskRows([row as unknown as RawUnitTaskLike])[0];
+      if (parsed?.storagePath) {
+        await supabase.storage
+          .from('portal-media')
+          .remove([parsed.storagePath])
+          .catch(() => undefined);
+      }
+    }
+
+    const { error } = await supabase.from('unit_tasks').delete().eq('id', cleanId);
+    if (error) {
+      throw new Error(`ลบรายการส่งงานไม่สำเร็จ: ${error.message}`);
     }
   },
 
-  downloadSubmissionFile: async (submissionId: string, fallbackFileName = 'submission'): Promise<void> => {
-    const token = await getSupabaseAccessToken();
-    const res = await fetch(`/api/submissions/files/${encodeURIComponent(submissionId)}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(body.error || 'ไม่สามารถดาวน์โหลดไฟล์ได้');
-    }
-    const blob = await res.blob();
+  downloadSubmissionFile: async (
+    submissionId: string,
+    fallbackFileName = 'submission',
+  ): Promise<void> => {
+    const blob = await api.fetchSubmissionFileBlob(submissionId);
     const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = blobUrl;
@@ -2108,19 +2345,50 @@ export const api = {
     window.setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
   },
 
-  downloadSubmissionZip: async (workItemId: string, workItemTitle = 'submissions'): Promise<void> => {
-    const token = await getSupabaseAccessToken();
-    const res = await fetch(`/api/submissions/export-zip?workItemId=${encodeURIComponent(workItemId)}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(body.error || 'ไม่สามารถดาวน์โหลดไฟล์รวมได้');
+  downloadSubmissionZip: async (
+    workItemId: string,
+    workItemTitle = 'submissions',
+  ): Promise<void> => {
+    const { data: taskRows, error } = await supabase
+      .from('unit_tasks')
+      .select('*')
+      .like('id', `${SUBREC_ID_PREFIX}%`);
+
+    if (error) {
+      throw new Error(`ไม่สามารถดึงรายการไฟล์เพื่อรวม ZIP ได้: ${error.message}`);
     }
-    const blob = await res.blob();
-    const blobUrl = URL.createObjectURL(blob);
+
+    const records = parseSubmissionRecordsFromTaskRows(
+      (taskRows || []) as unknown as RawUnitTaskLike[],
+    ).filter((rec) => rec.workItemId === workItemId && rec.hasFile);
+
+    if (records.length === 0) {
+      throw new Error('ยังไม่มีไฟล์ที่อัปโหลดเก็บไว้ในระบบสำหรับรายการงานนี้');
+    }
+
+    const zipEntries: Array<{ path: string; data: Uint8Array; mtime?: Date }> = [];
+    for (const rec of records) {
+      try {
+        const blob = await api.fetchSubmissionFileBlob(rec.id);
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const entryPath = `${rec.folderPath}/${rec.fileName || rec.id}`;
+        zipEntries.push({
+          path: entryPath,
+          data: bytes,
+          mtime: rec.submittedAt ? new Date(rec.submittedAt) : new Date(),
+        });
+      } catch {
+        // Skip files that exist only on external Google Drive
+      }
+    }
+
+    if (zipEntries.length === 0) {
+      throw new Error('ไฟล์ทั้งหมดถูกส่งเข้าโฟลเดอร์ Google Drive โดยตรงแล้ว (เปิดดูได้จากปุ่มเปิดใน Drive)');
+    }
+
+    const zipBytes = buildClientZipBytes(zipEntries);
+    const zipBlob = new Blob([zipBytes.buffer as ArrayBuffer], { type: 'application/zip' });
+    const blobUrl = URL.createObjectURL(zipBlob);
     const link = document.createElement('a');
     link.href = blobUrl;
     const safeTitle = workItemTitle.replace(/[\\/:*?"<>|]+/g, ' ').trim() || workItemId;

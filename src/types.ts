@@ -119,10 +119,12 @@ export interface WorkSubmission {
   id: string;
   workItemId: string;
   workItemTitle: string;
+  workItemCode?: string;
   memberId: string;
   teacherName: string;
   unitId: string;
   unitName: string;
+  position?: string;
   folderPath: string;
   fileName: string;
   mimeType: string;
