@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   CloudUpload,
   Copy,
@@ -13,7 +11,6 @@ import {
   FileDown,
   FolderCheck,
   FolderTree,
-  KeyRound,
   LogOut,
   RefreshCw,
   Search,
@@ -38,13 +35,12 @@ import {
 } from '../lib/submissionHelpers';
 import {
   extractGoogleDriveFolderId,
-  isValidAppsScriptExecUrl,
   matchesSearchQuery,
 } from '../lib/driveUtils';
-import { generateAppsScriptCode } from '../lib/appsScriptTemplate';
 import {
   ensureGoogleDriveAccessToken,
   getGoogleDriveAuthState,
+  isUnauthorizedDomainError,
   signInWithGoogleDrive,
   signOutGoogleDrive,
   subscribeGoogleDriveAuth,
@@ -85,24 +81,19 @@ export function AdminSubmissionsTab({
     ok: boolean;
     message: string;
   } | null>(null);
+  const [unauthorizedDomainInfo, setUnauthorizedDomainInfo] = useState<{
+    hostname: string;
+    projectId: string;
+    settingsUrl: string;
+  } | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const [confirmDirectSyncOpen, setConfirmDirectSyncOpen] = useState(false);
   const [syncingDirectDrive, setSyncingDirectDrive] = useState(false);
   const [directSyncProgress, setDirectSyncProgress] = useState('');
 
-  // Optional Apps Script Relay state (secondary fallback)
+  // Optional Apps Script Relay state (read-only status if previously configured)
   const [relayConfig, setRelayConfig] = useState<DriveRelayAdminConfig | null>(null);
-  const [relayOpen, setRelayOpen] = useState(false);
-  const [relayWebAppUrl, setRelayWebAppUrl] = useState('');
-  const [relayEnabled, setRelayEnabled] = useState(false);
-  const [savingRelay, setSavingRelay] = useState(false);
-  const [testingRelay, setTestingRelay] = useState(false);
   const [syncingDrive, setSyncingDrive] = useState(false);
-  const [relayTestResult, setRelayTestResult] = useState<{
-    ok: boolean;
-    message: string;
-  } | null>(null);
-  const [copiedScript, setCopiedScript] = useState(false);
-  const [showScriptCode, setShowScriptCode] = useState(false);
 
   useEffect(() => {
     return subscribeGoogleDriveAuth(setGoogleAuth);
@@ -168,8 +159,6 @@ export function AdminSubmissionsTab({
       onSettingsChangeRef.current(res.settings);
       if (relay) {
         setRelayConfig(relay);
-        setRelayWebAppUrl(relay.webAppUrl);
-        setRelayEnabled(relay.enabled);
         const isActive = Boolean(relay.enabled && relay.webAppUrl);
         onRelayStatusChangeRef.current?.(isActive);
       }
@@ -269,94 +258,28 @@ export function AdminSubmissionsTab({
     }
   };
 
-  const appsScriptCode = useMemo(
-    () => generateAppsScriptCode(relayConfig?.sharedSecret || ''),
-    [relayConfig?.sharedSecret],
-  );
-
-  const handleCopyScript = async () => {
-    try {
-      await navigator.clipboard.writeText(appsScriptCode);
-      setCopiedScript(true);
-      onNotify('คัดลอกโค้ด Google Apps Script แล้ว');
-      window.setTimeout(() => setCopiedScript(false), 2500);
-    } catch {
-      setShowScriptCode(true);
-      onNotify('กรุณาคัดลอกโค้ดจากกล่องด้านล่าง', 'error');
-    }
-  };
-
-  const handleRotateSecret = async () => {
-    setSavingRelay(true);
-    try {
-      const next = await api.rotateDriveRelaySecret();
-      setRelayConfig(next);
-      setRelayTestResult(null);
-      onNotify('สร้างรหัสลับใหม่แล้ว กรุณาคัดลอกโค้ดไปวางใน Apps Script และ Deploy ใหม่');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'สร้างรหัสลับใหม่ไม่สำเร็จ', 'error');
-    } finally {
-      setSavingRelay(false);
-    }
-  };
-
-  const handleSaveRelay = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingRelay(true);
-    setRelayTestResult(null);
-    try {
-      const saved = await api.updateDriveRelayConfig({
-        enabled: relayEnabled,
-        webAppUrl: relayWebAppUrl,
-      });
-      setRelayConfig(saved);
-      setRelayWebAppUrl(saved.webAppUrl);
-      setRelayEnabled(saved.enabled);
-      const isActive = Boolean(saved.enabled && saved.webAppUrl);
-      onRelayStatusChange?.(isActive);
-      onNotify(
-        isActive
-          ? 'บันทึกและเปิดใช้งานส่งไฟล์เข้า Google Drive อัตโนมัติแล้ว'
-          : 'บันทึกการตั้งค่าตัวช่วย Google Drive แล้ว',
-      );
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'บันทึกตัวช่วย Drive ไม่สำเร็จ', 'error');
-    } finally {
-      setSavingRelay(false);
-    }
-  };
-
-  const handleTestRelay = async () => {
-    setTestingRelay(true);
-    setRelayTestResult(null);
-    try {
-      const folderToTest = (targetDriveUrlDraft || selectedItem?.driveUrl || '').trim();
-      const testFolderId = extractGoogleDriveFolderId(folderToTest);
-      const res = await api.testDriveRelay({
-        webAppUrl: relayWebAppUrl,
-        testFolderUrl: testFolderId ? folderToTest : '',
-      });
-      setRelayTestResult({ ok: true, message: res.message });
-      onNotify(res.message);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'ทดสอบเชื่อมต่อไม่สำเร็จ';
-      setRelayTestResult({ ok: false, message: msg });
-      onNotify(msg, 'error');
-    } finally {
-      setTestingRelay(false);
-    }
-  };
-
   const handleGoogleDriveSignIn = async (switchAccount = false) => {
     setSigningInGoogle(true);
     setDirectDriveStatus(null);
+    setUnauthorizedDomainInfo(null);
     setConfirmDirectSyncOpen(false);
     try {
       const state = await signInWithGoogleDrive({ switchAccount });
       onNotify(`เข้าสู่ระบบ Google Drive แล้ว (${state.email || 'พร้อมใช้งาน'})`);
     } catch (err) {
+      if (isUnauthorizedDomainError(err)) {
+        setUnauthorizedDomainInfo({
+          hostname: err.hostname,
+          projectId: err.projectId,
+          settingsUrl: err.settingsUrl,
+        });
+        setDirectDriveStatus({ ok: false, message: err.message });
+        onNotify(err.message, 'error');
+        return;
+      }
       const msg = err instanceof Error ? err.message : 'เข้าสู่ระบบ Google Drive ไม่สำเร็จ';
       if (!msg.includes('ยกเลิก')) {
+        setDirectDriveStatus({ ok: false, message: msg });
         onNotify(msg, 'error');
       }
     } finally {
@@ -633,12 +556,12 @@ export function AdminSubmissionsTab({
           </div>
         </div>
 
-        {(directDriveStatus || directSyncProgress) && (
-          <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-5 py-3">
+        {(directDriveStatus || directSyncProgress || unauthorizedDomainInfo) && (
+          <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-5 py-3 space-y-2.5">
             {directSyncProgress && (
               <p className="text-[13px] font-medium text-[#0058e0]">{directSyncProgress}</p>
             )}
-            {directDriveStatus && (
+            {directDriveStatus && !unauthorizedDomainInfo && (
               <p
                 role="status"
                 className={`text-[13px] ${
@@ -647,6 +570,59 @@ export function AdminSubmissionsTab({
               >
                 {directDriveStatus.message}
               </p>
+            )}
+            {unauthorizedDomainInfo && (
+              <div
+                role="alert"
+                className="rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3.5 text-[13px] text-[#78350f]"
+              >
+                <p className="font-semibold text-[#92400e]">
+                  ต้องอนุญาตโดเมนเว็บไซต์นี้ใน Firebase ก่อนเข้าสู่ระบบ Google Drive (ทำครั้งเดียว)
+                </p>
+                <p className="mt-1 leading-relaxed text-[#78350f]">
+                  โดเมนปัจจุบัน{' '}
+                  <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[12.5px] font-semibold text-[#b91c1c] ring-1 ring-[#fcd34d]">
+                    {unauthorizedDomainInfo.hostname}
+                  </code>{' '}
+                  ยังไม่ได้อยู่ในรายการ <strong>Authorized domains</strong> ของโปรเจกต์{' '}
+                  <code className="font-mono text-[12px]">{unauthorizedDomainInfo.projectId}</code>
+                </p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(unauthorizedDomainInfo.hostname);
+                        setCopiedDomain(true);
+                        window.setTimeout(() => setCopiedDomain(false), 2000);
+                      } catch {
+                        onNotify(`คัดลอกโดเมน: ${unauthorizedDomainInfo.hostname}`);
+                      }
+                    }}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#f59e0b]/50 bg-white px-3 text-[12.5px] font-medium text-[#92400e] hover:bg-[#fef3c7]"
+                  >
+                    {copiedDomain ? (
+                      <Check className="h-3.5 w-3.5 text-[#0f6741]" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    <span>{copiedDomain ? 'คัดลอกโดเมนแล้ว' : 'คัดลอกโดเมนนี้'}</span>
+                  </button>
+                  <a
+                    href={unauthorizedDomainInfo.settingsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0058e0] px-3 text-[12.5px] font-medium text-white hover:bg-[#0044b3]"
+                  >
+                    <span>เปิดหน้าตั้งค่า Firebase (Authorized domains)</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+                <p className="mt-2 text-[12px] text-[#92400e]">
+                  วิธีทำ: กดเปิดหน้าตั้งค่า Firebase → เลือกแท็บ <strong>Authorized domains</strong> → กด{' '}
+                  <strong>Add domain</strong> → วางโดเมนนี้แล้วกด <strong>Add</strong> จากนั้นกลับมาล็อกอินใหม่ได้ทันที
+                </p>
+              </div>
             )}
           </div>
         )}
@@ -1179,177 +1155,6 @@ export function AdminSubmissionsTab({
             )}
           </tbody>
         </table>
-      </div>
-
-      {/* Optional Secondary Fallback: Google Apps Script Relay (Collapsed by Default) */}
-      <div className="overflow-hidden rounded-xl border border-[#dce3ec] bg-white">
-        <div className="flex flex-col justify-between gap-3 px-5 py-3.5 sm:flex-row sm:items-center">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-[14px] font-semibold text-[#334155]">
-                ทางเลือกเสริม: ตัวช่วย Google Apps Script (ส่งอัตโนมัติโดยครูไม่ต้องล็อกอิน Google)
-              </h3>
-              {relayIsConnected && (
-                <span className="rounded-lg border border-[#0f6741]/30 bg-[#ecfdf5] px-2 py-0.5 text-[11.5px] font-medium text-[#0f6741]">
-                  เปิดใช้งานอยู่
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 text-[12.5px] text-[#64748b]">
-              ใช้เฉพาะกรณีต้องการให้ระบบส่งไฟล์เข้า Drive เบื้องหลังแทนครูโดยที่ครูไม่ต้องกดเข้าสู่ระบบ Google Drive เอง
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setRelayOpen((prev) => !prev)}
-            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[12.5px] font-medium whitespace-nowrap text-[#475569] transition-colors hover:border-[#0058e0] hover:bg-[#eff6ff] hover:text-[#0058e0]"
-          >
-            <span>{relayOpen ? 'ซ่อนการตั้งค่าเสริม' : 'ตั้งค่า Apps Script'}</span>
-            {relayOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </button>
-        </div>
-
-        {relayOpen && (
-          <div className="space-y-4 border-t border-[#e2e8f0] bg-[#f8fafc] p-5">
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              <div className="space-y-3 rounded-xl border border-[#dce3ec] bg-white p-4 lg:col-span-6">
-                <p className="text-[14px] font-semibold text-[#1b1b1b]">
-                  ขั้นตอนติดตั้งตัวช่วย Apps Script
-                </p>
-                <ol className="list-decimal space-y-1.5 pl-5 text-[13px] leading-relaxed text-[#334155]">
-                  <li>
-                    กดปุ่ม <strong>“คัดลอกโค้ด Apps Script”</strong> แล้วเปิด{' '}
-                    <a
-                      href="https://script.google.com/home/projects/create"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-medium text-[#0058e0] underline"
-                    >
-                      script.google.com
-                    </a>
-                  </li>
-                  <li>วางโค้ดลงไป บันทึก แล้วกด Deploy → Web app (Execute as: Me, Who has access: Anyone)</li>
-                  <li>นำ URL เว็บแอป (ลงท้ายด้วย /exec) มาวางด้านขวาแล้วกดบันทึก</li>
-                </ol>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyScript()}
-                    disabled={!relayConfig}
-                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[#0058e0] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[#0044b3] disabled:opacity-50"
-                  >
-                    {copiedScript ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                    <span>{copiedScript ? 'คัดลอกโค้ดแล้ว!' : 'คัดลอกโค้ด Apps Script'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowScriptCode((prev) => !prev)}
-                    className="h-9 cursor-pointer rounded-lg border border-[#cbd5e1] bg-white px-3 text-[12.5px] font-medium text-[#475569] hover:bg-[#f1f5f9]"
-                  >
-                    {showScriptCode ? 'ซ่อนโค้ด' : 'ดูโค้ดตัวอย่าง'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleRotateSecret()}
-                    disabled={savingRelay}
-                    className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-3 text-[12.5px] font-medium text-[#475569] hover:bg-[#f1f5f9] disabled:opacity-50"
-                  >
-                    <KeyRound className="h-3.5 w-3.5" />
-                    <span>สร้างรหัสลับใหม่</span>
-                  </button>
-                </div>
-                {showScriptCode && (
-                  <pre className="max-h-52 overflow-auto rounded-lg border border-[#cbd5e1] bg-[#0f172a] p-3 font-mono text-[11.5px] leading-relaxed text-[#e2e8f0]">
-                    {appsScriptCode}
-                  </pre>
-                )}
-              </div>
-
-              <form
-                onSubmit={handleSaveRelay}
-                className="flex flex-col justify-between space-y-3 rounded-xl border border-[#dce3ec] bg-white p-4 lg:col-span-6"
-              >
-                <div className="space-y-3">
-                  <div>
-                    <label
-                      htmlFor="relay-webapp-url"
-                      className="mb-1.5 block text-[13.5px] font-semibold text-[#1b1b1b]"
-                    >
-                      ลิงก์เว็บแอป Google Apps Script (ลงท้ายด้วย /exec)
-                    </label>
-                    <input
-                      id="relay-webapp-url"
-                      type="url"
-                      value={relayWebAppUrl}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setRelayWebAppUrl(val);
-                        if (isValidAppsScriptExecUrl(val)) {
-                          setRelayEnabled(true);
-                        }
-                      }}
-                      placeholder="https://script.google.com/macros/s/.../exec"
-                      className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] text-[#1b1b1b] placeholder:text-[#94a3b8] focus:border-[#0058e0] focus:outline-none"
-                    />
-                    {relayWebAppUrl.trim() && !isValidAppsScriptExecUrl(relayWebAppUrl) && (
-                      <p className="mt-1 text-[12px] text-[#b91c1c]">
-                        ลิงก์ต้องขึ้นต้นด้วย https://script.google.com/macros/s/... และลงท้ายด้วย /exec
-                      </p>
-                    )}
-                  </div>
-
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13.5px] text-[#1b1b1b]">
-                    <input
-                      type="checkbox"
-                      checked={relayEnabled}
-                      onChange={(e) => setRelayEnabled(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 accent-[#0f6741]"
-                    />
-                    <span>
-                      <strong className="block font-medium text-[#0f6741]">
-                        เปิดใช้งานตัวช่วย Google Apps Script
-                      </strong>
-                      <span className="text-[12px] text-[#64748b]">
-                        ส่งไฟล์เบื้องหลังอัตโนมัติสำหรับครูที่ไม่ได้เข้าสู่ระบบ Google Drive
-                      </span>
-                    </span>
-                  </label>
-
-                  {relayTestResult && (
-                    <div
-                      role="status"
-                      className={`rounded-xl border px-3.5 py-2.5 text-[13px] ${
-                        relayTestResult.ok
-                          ? 'border-[#0f6741]/30 bg-[#ecfdf5] text-[#0f6741]'
-                          : 'border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]'
-                      }`}
-                    >
-                      {relayTestResult.message}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#e2e8f0] pt-3">
-                  <button
-                    type="button"
-                    onClick={() => void handleTestRelay()}
-                    disabled={testingRelay || !relayWebAppUrl.trim()}
-                    className="h-9 cursor-pointer rounded-xl border border-[#cbd5e1] bg-white px-4 text-[13px] font-medium text-[#1b1b1b] transition-colors hover:border-[#0058e0] hover:bg-[#eff6ff] hover:text-[#0058e0] disabled:opacity-50"
-                  >
-                    {testingRelay ? 'กำลังทดสอบ...' : 'ทดสอบการเชื่อมต่อ'}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingRelay}
-                    className="h-9 cursor-pointer rounded-xl bg-[#0f6741] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#0b5233] disabled:opacity-50"
-                  >
-                    {savingRelay ? 'กำลังบันทึก...' : 'บันทึกตัวช่วยเสริม'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

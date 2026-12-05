@@ -16,6 +16,32 @@ import {
 } from './googleDriveHelpers';
 
 export const GOOGLE_DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive'] as const;
+export const FIREBASE_AUTH_PROJECT_ID = firebaseConfig.projectId || '';
+export const FIREBASE_AUTH_SETTINGS_URL = FIREBASE_AUTH_PROJECT_ID
+  ? `https://console.firebase.google.com/project/${FIREBASE_AUTH_PROJECT_ID}/authentication/settings`
+  : 'https://console.firebase.google.com/';
+
+export class UnauthorizedDomainAuthError extends Error {
+  readonly code = 'auth/unauthorized-domain';
+  readonly hostname: string;
+  readonly projectId: string;
+  readonly settingsUrl: string;
+
+  constructor(hostname: string) {
+    const cleanHost = hostname || 'โดเมนนี้';
+    super(
+      `โดเมน “${cleanHost}” ยังไม่ได้เพิ่มในรายการ Authorized domains ของ Firebase (${FIREBASE_AUTH_PROJECT_ID}) กรุณาเพิ่มโดเมนนี้ก่อนจึงจะเข้าสู่ระบบ Google Drive ได้`,
+    );
+    this.name = 'UnauthorizedDomainAuthError';
+    this.hostname = cleanHost;
+    this.projectId = FIREBASE_AUTH_PROJECT_ID;
+    this.settingsUrl = FIREBASE_AUTH_SETTINGS_URL;
+  }
+}
+
+export function isUnauthorizedDomainError(err: unknown): err is UnauthorizedDomainAuthError {
+  return err instanceof UnauthorizedDomainAuthError;
+}
 
 const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(firebaseApp);
@@ -138,6 +164,11 @@ export async function signInWithGoogleDrive(options?: {
     }
     if (code === 'auth/popup-blocked') {
       throw new Error('เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตป๊อปอัปแล้วกดเข้าสู่ระบบอีกครั้ง');
+    }
+    const rawMessage = err instanceof Error ? err.message : '';
+    if (code === 'auth/unauthorized-domain' || rawMessage.includes('auth/unauthorized-domain')) {
+      const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+      throw new UnauthorizedDomainAuthError(hostname);
     }
     throw err instanceof Error
       ? err
