@@ -187,21 +187,21 @@ export const AcademicOrgChart: React.FC<AcademicOrgChartProps> = ({
     return (
       <div
         data-testid="academic-org-chart-sidebar"
-        className="relative overflow-hidden bg-gradient-to-b from-[#e4f2ff] via-[#f2f8ff] to-[#ffffff] px-2.5 pt-3 pb-2.5"
+        className="relative overflow-hidden bg-gradient-to-b from-[#e4f2ff] via-[#f2f8ff] to-[#ffffff] px-3 pt-3.5 pb-3 xl:px-4 xl:pt-4 xl:pb-3.5"
       >
         {/* Subtle top-left wave accent echoing the physical school board */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-10 -left-10 h-28 w-28 rounded-full bg-gradient-to-br from-[#0284c7]/20 via-[#38bdf8]/15 to-transparent"
+          className="pointer-events-none absolute -top-10 -left-10 h-32 w-32 rounded-full bg-gradient-to-br from-[#0284c7]/20 via-[#38bdf8]/15 to-transparent"
         />
 
         {/* Mini Board Title Strip */}
-        <div className="relative z-10 mb-3 flex items-center justify-between gap-2">
-          <div className="rounded-full border border-[#b9daf8] bg-gradient-to-r from-[#cfe9ff] via-[#e4f3ff] to-[#f4faff] px-3 py-1 shadow-[0_1px_2px_rgba(0,88,224,0.08)]">
-            <p className="text-[11px] leading-tight font-bold text-[#0f294a]">
+        <div className="relative z-10 mb-3.5 flex items-center justify-between gap-2">
+          <div className="rounded-full border border-[#b9daf8] bg-gradient-to-r from-[#cfe9ff] via-[#e4f3ff] to-[#f4faff] px-3.5 py-1.5 shadow-[0_1px_2px_rgba(0,88,224,0.08)]">
+            <p className="text-[12px] leading-tight font-bold text-[#0f294a] xl:text-[13.5px]">
               โครงสร้าง{chart.titleTh}
             </p>
-            <p className="text-[9.5px] leading-tight font-medium tracking-wide text-[#0369a1]">
+            <p className="text-[10px] leading-tight font-medium tracking-wide text-[#0369a1] xl:text-[11px]">
               {chart.titleEn}
             </p>
           </div>
@@ -210,7 +210,7 @@ export const AcademicOrgChart: React.FC<AcademicOrgChartProps> = ({
               src={crestSrc}
               alt="ตราสัญลักษณ์โรงเรียน"
               referrerPolicy="no-referrer"
-              className="h-8 w-8 shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.18)]"
+              className="h-9 w-9 shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.18)] xl:h-11 xl:w-11"
             />
           )}
         </div>
@@ -225,13 +225,13 @@ export const AcademicOrgChart: React.FC<AcademicOrgChartProps> = ({
                   {idx > 0 && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute top-0 left-[23px] h-1/2 w-[2px] -translate-x-1/2 bg-[#5a9ad4]"
+                      className="pointer-events-none absolute top-0 left-[25px] h-1/2 w-[2px] -translate-x-1/2 bg-[#5a9ad4] xl:left-[29px]"
                     />
                   )}
                   {!isLastLeader && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute bottom-0 left-[23px] h-1/2 w-[2px] -translate-x-1/2 bg-[#5a9ad4]"
+                      className="pointer-events-none absolute bottom-0 left-[25px] h-1/2 w-[2px] -translate-x-1/2 bg-[#5a9ad4] xl:left-[29px]"
                     />
                   )}
 
@@ -239,23 +239,23 @@ export const AcademicOrgChart: React.FC<AcademicOrgChartProps> = ({
                     type="button"
                     onClick={() => onSelectMember(leader.memberRecord, leader)}
                     aria-label={`${leader.fullName} ${leader.roleTitle || ''}`}
-                    className="group relative flex w-full cursor-pointer items-center gap-2 py-1.5 text-left transition-transform hover:translate-x-0.5"
+                    className="group relative flex w-full cursor-pointer items-center gap-2.5 py-1.5 text-left transition-transform hover:translate-x-0.5 xl:gap-3"
                   >
                     <OrgAvatar
                       node={leader}
                       src={getNodePhotoSrc(leader)}
-                      sizeClass="h-[46px] w-[46px]"
+                      sizeClass="h-[50px] w-[50px] xl:h-[58px] xl:w-[58px]"
                       ringClass="ring-[2.5px] ring-[#7cb8ec] border-2 border-white shadow-xs group-hover:ring-[#0058e0]"
                     />
-                    <span className="min-w-0 flex-1 rounded-full border border-[#cde2f7] bg-white/95 px-3 py-1.5 shadow-[0_1px_3px_rgba(15,41,74,0.06)] transition-colors group-hover:border-[#0058e0]/50 group-hover:bg-[#eff6ff]">
-                      <span className="block truncate text-[12px] leading-snug font-bold text-[#111827] group-hover:text-[#0058e0]">
+                    <span className="min-w-0 flex-1 rounded-full border border-[#cde2f7] bg-white/95 px-3.5 py-2 shadow-[0_1px_3px_rgba(15,41,74,0.06)] transition-colors group-hover:border-[#0058e0]/50 group-hover:bg-[#eff6ff] xl:px-4">
+                      <span className="block truncate text-[13px] leading-snug font-bold text-[#111827] group-hover:text-[#0058e0] xl:text-[14.5px]">
                         {leader.fullName}
                       </span>
-                      <span className="block truncate text-[10.5px] leading-tight font-medium text-[#2b5d8c]">
+                      <span className="block truncate text-[11.5px] leading-tight font-medium text-[#2b5d8c] xl:text-[12.5px]">
                         {leader.roleTitle}
                       </span>
                       {leader.tasks.length > 0 && (
-                        <span className="mt-0.5 inline-block rounded bg-[#e6f2ff] px-1.5 py-0.2 text-[9.5px] font-semibold text-[#0058e0]">
+                        <span className="mt-0.5 inline-block rounded bg-[#e6f2ff] px-1.5 py-0.2 text-[10px] font-semibold text-[#0058e0]">
                           {leader.tasks.length} งาน
                         </span>
                       )}
@@ -269,10 +269,10 @@ export const AcademicOrgChart: React.FC<AcademicOrgChartProps> = ({
 
         {/* Connector from Leadership Spine into Staff Branches */}
         {chart.leadership.length > 0 && staffRows.length > 0 && (
-          <div aria-hidden="true" className="relative mx-auto h-3.5 w-full">
-            <div className="absolute top-0 left-[23px] h-2.5 w-[2px] -translate-x-1/2 bg-[#5a9ad4]" />
-            <div className="absolute top-2.5 right-1/2 left-[23px] h-[2px] bg-[#5a9ad4]" />
-            <div className="absolute top-2.5 left-1/2 h-1.5 w-[2px] -translate-x-1/2 bg-[#5a9ad4]" />
+          <div aria-hidden="true" className="relative mx-auto h-4 w-full">
+            <div className="absolute top-0 left-[25px] h-2.5 w-[2px] -translate-x-1/2 bg-[#5a9ad4] xl:left-[29px]" />
+            <div className="absolute top-2.5 right-1/2 left-[25px] h-[2px] bg-[#5a9ad4] xl:left-[29px]" />
+            <div className="absolute top-2.5 left-1/2 h-2 w-[2px] -translate-x-1/2 bg-[#5a9ad4]" />
           </div>
         )}
 
@@ -288,8 +288,8 @@ export const AcademicOrgChart: React.FC<AcademicOrgChartProps> = ({
             )}
 
             <div
-              className={`mt-1 grid gap-1.5 ${
-                row.length === 1 ? 'mx-auto max-w-[165px] grid-cols-1' : 'grid-cols-2'
+              className={`mt-1 grid gap-2 xl:gap-2.5 ${
+                row.length === 1 ? 'mx-auto max-w-[220px] grid-cols-1' : 'grid-cols-2'
               }`}
             >
               {row.map((staff) => (
@@ -298,29 +298,29 @@ export const AcademicOrgChart: React.FC<AcademicOrgChartProps> = ({
                   type="button"
                   onClick={() => onSelectMember(staff.memberRecord, staff)}
                   aria-label={`${staff.fullName} ดูรายละเอียดงานที่รับผิดชอบ`}
-                  className="group flex cursor-pointer flex-col items-center rounded-xl border border-[#d4e5f7] bg-white/95 p-2 text-left shadow-[0_1px_2px_rgba(15,41,74,0.05)] transition-all hover:-translate-y-0.5 hover:border-[#0058e0]/60 hover:bg-[#f4f9ff]"
+                  className="group flex cursor-pointer flex-col items-center rounded-xl border border-[#d4e5f7] bg-white/95 p-2.5 text-left shadow-[0_1px_2px_rgba(15,41,74,0.05)] transition-all hover:-translate-y-0.5 hover:border-[#0058e0]/60 hover:bg-[#f4f9ff] xl:p-3"
                 >
                   <OrgAvatar
                     node={staff}
                     src={getNodePhotoSrc(staff)}
-                    sizeClass="h-12 w-12"
+                    sizeClass="h-14 w-14 xl:h-16 xl:w-16"
                     ringClass="ring-2 ring-[#8ec3f0] border-2 border-white shadow-xs group-hover:ring-[#0058e0]"
                   />
-                  <span className="mt-1.5 w-full rounded-full bg-[#eef6ff] px-1 py-0.5 text-center text-[10px] leading-[1.25] font-bold text-[#0f294a] group-hover:bg-[#dbeafe] group-hover:text-[#0058e0]">
+                  <span className="mt-2 w-full rounded-full bg-[#eef6ff] px-2 py-1 text-center text-[11px] leading-[1.25] font-bold text-[#0f294a] group-hover:bg-[#dbeafe] group-hover:text-[#0058e0] xl:text-[12.5px] 2xl:text-[13px]">
                     {staff.fullName}
                   </span>
                   {staff.duties.length > 0 && (
-                    <ul className="mt-1.5 w-full space-y-0.5 text-[9.5px] leading-[1.3] text-[#334155]">
+                    <ul className="mt-2 w-full space-y-1 text-[10.5px] leading-[1.35] text-[#334155] xl:text-[11.5px] 2xl:text-[12px]">
                       {staff.duties.map((duty, i) => (
-                        <li key={i} className="flex items-start gap-1">
-                          <span className="mt-[4px] h-1 w-1 shrink-0 rounded-full bg-[#0f294a]" />
+                        <li key={i} className="flex items-start gap-1.5">
+                          <span className="mt-[5px] h-1 w-1 shrink-0 rounded-full bg-[#0f294a] xl:mt-[6px] xl:h-1.5 xl:w-1.5" />
                           <span className="break-words">{duty}</span>
                         </li>
                       ))}
                     </ul>
                   )}
                   {staff.tasks.length > 0 && (
-                    <span className="mt-1.5 inline-block rounded bg-[#e6f2ff] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#0058e0]">
+                    <span className="mt-2 inline-block rounded bg-[#e6f2ff] px-2 py-0.5 text-[10.5px] font-semibold text-[#0058e0]">
                       ดูงาน ({staff.tasks.length})
                     </span>
                   )}
@@ -458,13 +458,13 @@ export const AcademicOrgChart: React.FC<AcademicOrgChartProps> = ({
       {/* Dynamic Staff Rows (supports 1, 2, 3, 4, 5, 6+ members seamlessly) */}
       {staffRows.map((row, rowIdx) => {
         const containerWidthClass =
-          row.length === 3 ? 'max-w-4xl' : 'max-w-2xl';
+          row.length === 3 ? 'max-w-5xl' : 'max-w-3xl';
         const gridColsClass =
           row.length === 1
-            ? 'mx-auto max-w-sm grid-cols-1'
+            ? 'mx-auto max-w-md grid-cols-1'
             : row.length === 2
               ? 'grid-cols-1 sm:grid-cols-2 sm:gap-6'
-              : 'grid-cols-1 sm:grid-cols-3 sm:gap-4';
+              : 'grid-cols-1 sm:grid-cols-3 sm:gap-5';
 
         return (
           <div key={rowIdx} className={`relative z-10 mx-auto ${containerWidthClass}`}>

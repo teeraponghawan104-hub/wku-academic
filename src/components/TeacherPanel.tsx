@@ -370,7 +370,7 @@ export function TeacherPanel({
     <div className="min-h-screen bg-[#f8fafc] text-[#1b1b1b]">
       {/* Teacher Header */}
       <header className="border-b-[3px] border-[#0058e0] bg-[#0099ff] text-white">
-        <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-4 px-4 py-4 sm:flex-row sm:items-center sm:px-6">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col items-start justify-between gap-4 px-4 py-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div className="flex items-center gap-3.5">
             <div className="h-14 w-14 shrink-0 overflow-hidden rounded-full border-2 border-white/80 bg-white/15 shadow-xs">
               {avatarSrc ? (
@@ -420,7 +420,7 @@ export function TeacherPanel({
 
         {/* Simple 4-Tab Navigation */}
         <div className="border-t border-white/15 bg-white text-[#1b1b1b]">
-          <div className="mx-auto flex max-w-5xl gap-2 overflow-x-auto px-4 sm:px-6">
+          <div className="mx-auto flex w-full max-w-[1440px] gap-2 overflow-x-auto px-4 sm:px-6 lg:px-8">
             {[
               {
                 id: 'submissions' as const,
@@ -479,7 +479,7 @@ export function TeacherPanel({
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         {/* ================= TAB 0: WORK SUBMISSIONS & HISTORY ================= */}
         {activeTab === 'submissions' && (
           <div className="space-y-6">

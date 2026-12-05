@@ -371,7 +371,7 @@ export function AdminPanel({
     <div className="min-h-screen bg-[#f8fafc] text-[#1b1b1b]">
       {/* Admin Header */}
       <header className="border-b-[3px] border-[#0058e0] bg-[#0099ff] text-white">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 py-4 sm:flex-row sm:items-center sm:px-6">
+        <div className="mx-auto flex w-full max-w-[1680px] flex-col items-start justify-between gap-4 px-4 py-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div className="flex items-center gap-4">
             <SchoolCrest
               logoUrl={data.settings.logoUrl}
@@ -414,7 +414,7 @@ export function AdminPanel({
 
         {/* Clean Tab Bar with Icons & Count Badges */}
         <div className="border-t border-white/15 bg-white text-[#1b1b1b]">
-          <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-6">
+          <div className="mx-auto flex w-full max-w-[1680px] gap-1 overflow-x-auto px-4 sm:px-6 lg:px-8">
             {[
               { id: 'items' as const, label: 'รายการลิงก์', count: stats.total, icon: Link2 },
               {
@@ -476,7 +476,7 @@ export function AdminPanel({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-[1680px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         {data.authInfo.isDefaultPassword && (
           <div className="flex flex-col items-start justify-between gap-2 rounded-xl border border-[#dce3ec] border-l-4 border-l-[#0058e0] bg-white p-4 text-[14px] leading-[20px] text-[#1b1b1b] sm:flex-row sm:items-center">
             <span>

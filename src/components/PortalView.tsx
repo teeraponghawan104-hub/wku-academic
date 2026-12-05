@@ -522,7 +522,7 @@ export const PortalView: React.FC<PortalViewProps> = ({
           </>
         )}
 
-        <div className="relative mx-auto flex w-full max-w-[1170px] items-center gap-4 px-4 py-3.5 sm:gap-5">
+        <div className="relative mx-auto flex w-full items-center gap-4 px-3 py-3.5 sm:gap-5 sm:px-5 lg:px-6 xl:px-8">
           <div className="hidden sm:block">
             <SchoolCrest
               logoUrl={settings.logoUrl}
@@ -554,7 +554,7 @@ export const PortalView: React.FC<PortalViewProps> = ({
 
       {/* 2. Sticky Royal-Blue Navbar (#0058e0) */}
       <nav className="sticky top-0 z-30 border-b border-[#0044b3] bg-[#0058e0] text-white shadow-xs">
-        <div className="mx-auto flex max-w-[1170px] items-center justify-between gap-2 px-4">
+        <div className="mx-auto flex w-full items-center justify-between gap-2 px-3 sm:px-5 lg:px-6 xl:px-8">
           <div className="no-scrollbar flex items-center overflow-x-auto text-[13px] font-medium">
             <button
               type="button"
@@ -611,7 +611,7 @@ export const PortalView: React.FC<PortalViewProps> = ({
       </nav>
 
       {/* 3. Blue Welcome / Announcement Marquee Bar */}
-      <div className="mx-auto w-full max-w-[1170px] px-4 pt-3">
+      <div className="mx-auto w-full px-3 pt-3 sm:px-5 lg:px-6 xl:px-8">
         <div className="overflow-hidden rounded-[5px] bg-[#0058e0] px-3 py-2 text-white">
           <div className="wko-marquee text-[15px] font-medium sm:text-[17px]">
             {marqueeMessage}
@@ -619,10 +619,10 @@ export const PortalView: React.FC<PortalViewProps> = ({
         </div>
       </div>
 
-      {/* 4. Main 3-Column Body (25% / 50% / 25% on Desktop) */}
-      <main className="mx-auto grid w-full max-w-[1170px] flex-1 grid-cols-1 items-start gap-5 px-4 py-5 lg:grid-cols-12">
-        {/* LEFT SIDEBAR (3 cols) */}
-        <aside className="order-3 space-y-5 lg:order-1 lg:col-span-3">
+      {/* 4. Main 3-Column Fluid Responsive Body */}
+      <main className="mx-auto grid w-full flex-1 grid-cols-1 items-start gap-5 px-3 py-5 sm:px-5 lg:grid-cols-[240px_minmax(0,1fr)_340px] lg:gap-6 lg:px-6 xl:grid-cols-[260px_minmax(0,1fr)_410px] xl:px-8 2xl:grid-cols-[280px_minmax(0,1fr)_470px]">
+        {/* LEFT SIDEBAR */}
+        <aside className="order-3 space-y-5 lg:order-1">
           {/* Box 1: เมนูกลุ่มงานวิชาการ */}
           <section className="overflow-hidden rounded-[10px] border border-[#dce3ec] bg-white">
             <h2 className="bg-[#386188] px-3 py-2 text-center text-[18px] font-medium text-white">
@@ -755,8 +755,8 @@ export const PortalView: React.FC<PortalViewProps> = ({
           </section>
         </aside>
 
-        {/* CENTER CONTENT COLUMN (6 cols) */}
-        <section className="order-1 space-y-6 lg:order-2 lg:col-span-6">
+        {/* CENTER CONTENT COLUMN */}
+        <section className="order-1 min-w-0 space-y-6 lg:order-2">
           {/* Search Bar */}
           <div className="relative flex items-center">
             <Search className="pointer-events-none absolute left-3 h-4 w-4 text-[#0058e0]" />
@@ -891,7 +891,7 @@ export const PortalView: React.FC<PortalViewProps> = ({
             </div>
 
             {filteredItems.length > 0 ? (
-              <div className="grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2 2xl:grid-cols-3 min-[2100px]:grid-cols-4">
                 {filteredItems.map((item, idx) => {
                   const catName = categoryMap.get(item.categoryId)?.name ?? 'งานวิชาการ';
                   const bannerColor = BANNER_COLORS[idx % BANNER_COLORS.length];
@@ -1030,8 +1030,8 @@ export const PortalView: React.FC<PortalViewProps> = ({
           </div>
         </section>
 
-        {/* RIGHT SIDEBAR (3 cols) */}
-        <aside className="order-2 space-y-4 lg:order-3 lg:col-span-3">
+        {/* RIGHT SIDEBAR */}
+        <aside className="order-2 min-w-0 space-y-4 lg:order-3">
           {/* 1. Login / Signed-In Portal Banner (Teachers & Admin) */}
           <button
             type="button"
@@ -1514,7 +1514,7 @@ export const PortalView: React.FC<PortalViewProps> = ({
 
       {/* 5. Royal-Blue Footer (#0058e0) */}
       <footer className="mt-8 bg-[#0058e0] px-4 py-8 text-center text-[14px] text-white">
-        <div className="mx-auto max-w-[1170px] space-y-1.5">
+        <div className="mx-auto w-full space-y-1.5">
           <p className="font-semibold">
             {settings.departmentName || 'กลุ่มบริหารงานวิชาการ'} {settings.schoolName}
           </p>
@@ -1554,8 +1554,8 @@ export const PortalView: React.FC<PortalViewProps> = ({
           }}
         >
           <div
-            className={`flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-[#dce3ec] bg-white shadow-2xl ${
-              selectedUnitModal.unitType === 'academic' ? 'max-w-4xl' : 'max-w-2xl'
+            className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-[#dce3ec] bg-white shadow-2xl ${
+              selectedUnitModal.unitType === 'academic' ? 'max-w-6xl' : 'max-w-3xl'
             }`}
           >
             <div
