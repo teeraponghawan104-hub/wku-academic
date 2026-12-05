@@ -161,20 +161,33 @@ export function App() {
     }
   };
 
-  const handleAdminDataChange = (next: AdminPortalData) => {
-    setAdminData(next);
-    setIsDefaultPassword(next.authInfo.isDefaultPassword);
-    setPublicData({
-      settings: next.settings,
-      categories: next.categories,
-      items: next.items.filter((i) => i.isPublished),
-      calendarEvents: next.calendarEvents,
-      units: next.units,
-      usageStats: next.usageStats,
-      submissionSettings: next.submissionSettings,
-      updatedAt: next.updatedAt,
-    });
-  };
+  const handleAdminDataChange = useCallback(
+    (nextOrUpdater: AdminPortalData | ((prev: AdminPortalData) => AdminPortalData)) => {
+      setAdminData((prev) => {
+        const next =
+          typeof nextOrUpdater === 'function'
+            ? prev
+              ? nextOrUpdater(prev)
+              : null
+            : nextOrUpdater;
+        if (!next) return prev;
+        setIsDefaultPassword(next.authInfo.isDefaultPassword);
+        setPublicData({
+          settings: next.settings,
+          categories: next.categories,
+          items: next.items.filter((i) => i.isPublished),
+          calendarEvents: next.calendarEvents,
+          units: next.units,
+          usageStats: next.usageStats,
+          submissionSettings: next.submissionSettings,
+          driveRelayActive: next.driveRelayActive,
+          updatedAt: next.updatedAt,
+        });
+        return next;
+      });
+    },
+    [],
+  );
 
   const handleTeacherDataChange = (next: TeacherPortalData) => {
     setTeacherData(next);
@@ -268,6 +281,7 @@ export function App() {
           data={teacherData}
           workItems={publicData.items}
           submissionSettings={publicData.submissionSettings}
+          driveRelayActive={Boolean(publicData.driveRelayActive)}
           initialTab={teacherInitialTab}
           initialSubmitItemId={pendingSubmitItem?.id || null}
           onClearInitialSubmitItem={() => setPendingSubmitItem(null)}
@@ -315,6 +329,7 @@ export function App() {
               ? publicData.submissionSettings?.[portalSubmitItem.id] || null
               : null
           }
+          driveRelayActive={Boolean(publicData.driveRelayActive)}
           teacherName={teacherData.member.fullName}
           unitName={teacherData.unit.shortName || teacherData.unit.name}
           existingSubmissions={

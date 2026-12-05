@@ -104,6 +104,14 @@ export interface WorkSubmissionSetting {
   enabled: boolean;
   deadline: string;
   note: string;
+  targetDriveUrl?: string;
+  updatedAt: string;
+}
+
+export interface DriveRelayAdminConfig {
+  enabled: boolean;
+  webAppUrl: string;
+  sharedSecret: string;
   updatedAt: string;
 }
 
@@ -121,6 +129,10 @@ export interface WorkSubmission {
   fileSize: number;
   hasFile: boolean;
   externalUrl: string;
+  driveFileUrl?: string;
+  driveFolderUrl?: string;
+  driveUploaded?: boolean;
+  storageMode?: 'google_drive' | 'portal_server';
   note: string;
   submittedAt: string;
 }
@@ -140,6 +152,7 @@ export interface PublicPortalData {
   units: PortalUnit[];
   usageStats: UsageStats;
   submissionSettings: Record<string, WorkSubmissionSetting>;
+  driveRelayActive?: boolean;
   updatedAt: string;
 }
 

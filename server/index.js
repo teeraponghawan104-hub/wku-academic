@@ -28,9 +28,13 @@ import {
   deleteSubmissionFile,
   resolveSafeSubmissionFilePath,
   getSafeMimeTypeForExtension,
+  extractGoogleDriveFolderId,
+  isValidAppsScriptExecUrl,
   toPublicSubmissionRecord,
   MAX_SUBMISSION_FILE_BYTES,
 } from './submissionsStore.js';
+import { testDriveRelay, uploadFileViaDriveRelay } from './driveRelay.js';
+import { buildZipBuffer } from './zipBuilder.js';
 import { verifySupabaseCaller, fetchSupabaseWorkItem } from './supabaseAuth.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -394,11 +398,239 @@ app.post('/api/admin/import', requireAuth, (req, res) => {
 });
 
 // ---------- Work Submissions & Tracking API (Supabase-Verified Auth) ----------
+const MAX_ZIP_EXPORT_BYTES = 150 * 1024 * 1024; // 150 MB guard for ZIP bundling
+
 app.get('/api/submissions/settings', (_req, res) => {
   const data = readSubmissionsData();
   res.json({
     settings: data.settings,
+    driveRelayActive: Boolean(data.driveRelay?.enabled && data.driveRelay?.webAppUrl),
     updatedAt: data.updatedAt,
+  });
+});
+
+app.get('/api/submissions/drive-relay', async (req, res) => {
+  const caller = await verifySupabaseCaller(req);
+  if (!caller.ok) {
+    return res.status(caller.status).json({ error: caller.error });
+  }
+  if (caller.role !== 'admin') {
+    return res.status(403).json({ error: 'เฉพาะผู้ดูแลระบบเท่านั้นที่สามารถตั้งค่า Google Drive ได้' });
+  }
+
+  const data = readSubmissionsData();
+  return res.json({
+    driveRelay: {
+      enabled: Boolean(data.driveRelay?.enabled),
+      webAppUrl: data.driveRelay?.webAppUrl || '',
+      sharedSecret: data.driveRelay?.sharedSecret || '',
+      updatedAt: data.driveRelay?.updatedAt || data.updatedAt,
+    },
+  });
+});
+
+app.put('/api/submissions/drive-relay', async (req, res) => {
+  const caller = await verifySupabaseCaller(req);
+  if (!caller.ok) {
+    return res.status(caller.status).json({ error: caller.error });
+  }
+  if (caller.role !== 'admin') {
+    return res.status(403).json({ error: 'เฉพาะผู้ดูแลระบบเท่านั้นที่สามารถตั้งค่า Google Drive ได้' });
+  }
+
+  const body = req.body || {};
+  const enabled = Boolean(body.enabled);
+  const webAppUrl = String(body.webAppUrl || '').trim();
+
+  if (webAppUrl && !isValidAppsScriptExecUrl(webAppUrl)) {
+    return res.status(400).json({
+      error: 'ลิงก์เว็บแอปต้องมาจาก https://script.google.com/macros/s/.../exec เท่านั้น',
+    });
+  }
+  if (enabled && !webAppUrl) {
+    return res.status(400).json({
+      error: 'กรุณาวางลิงก์เว็บแอป Google Apps Script ก่อนเปิดใช้งาน',
+    });
+  }
+
+  const data = readSubmissionsData();
+  data.driveRelay = {
+    enabled,
+    webAppUrl,
+    sharedSecret: data.driveRelay?.sharedSecret || crypto.randomBytes(16).toString('hex'),
+    updatedAt: new Date().toISOString(),
+  };
+  const saved = writeSubmissionsDataAtomic(data);
+
+  return res.json({
+    driveRelay: saved.driveRelay,
+  });
+});
+
+app.post('/api/submissions/drive-relay/rotate-secret', async (req, res) => {
+  const caller = await verifySupabaseCaller(req);
+  if (!caller.ok) {
+    return res.status(caller.status).json({ error: caller.error });
+  }
+  if (caller.role !== 'admin') {
+    return res.status(403).json({ error: 'เฉพาะผู้ดูแลระบบเท่านั้นที่สามารถสร้างรหัสลับใหม่ได้' });
+  }
+
+  const data = readSubmissionsData();
+  data.driveRelay = {
+    ...data.driveRelay,
+    sharedSecret: crypto.randomBytes(16).toString('hex'),
+    updatedAt: new Date().toISOString(),
+  };
+  const saved = writeSubmissionsDataAtomic(data);
+  return res.json({ driveRelay: saved.driveRelay });
+});
+
+app.post('/api/submissions/drive-relay/test', async (req, res) => {
+  const caller = await verifySupabaseCaller(req);
+  if (!caller.ok) {
+    return res.status(caller.status).json({ error: caller.error });
+  }
+  if (caller.role !== 'admin') {
+    return res.status(403).json({ error: 'เฉพาะผู้ดูแลระบบเท่านั้นที่สามารถทดสอบการเชื่อมต่อได้' });
+  }
+
+  const data = readSubmissionsData();
+  const body = req.body || {};
+  const candidateUrl = String(body.webAppUrl ?? data.driveRelay?.webAppUrl ?? '').trim();
+  const testFolderUrl = String(body.testFolderUrl || '').trim();
+
+  if (!isValidAppsScriptExecUrl(candidateUrl)) {
+    return res.status(400).json({
+      error: 'กรุณาวางลิงก์เว็บแอป Google Apps Script ที่ลงท้ายด้วย /exec ก่อนทดสอบ',
+    });
+  }
+
+  let targetFolderId = '';
+  if (testFolderUrl) {
+    targetFolderId = extractGoogleDriveFolderId(testFolderUrl);
+    if (!targetFolderId) {
+      return res.status(400).json({
+        error: 'ลิงก์โฟลเดอร์ Google Drive ทดสอบไม่ถูกต้อง (ตัวอย่าง: https://drive.google.com/drive/folders/...)',
+      });
+    }
+  }
+
+  try {
+    const result = await testDriveRelay({
+      webAppUrl: candidateUrl,
+      sharedSecret: data.driveRelay.sharedSecret,
+      targetFolderId,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(502).json({
+      error: err instanceof Error ? err.message : 'ไม่สามารถเชื่อมต่อ Google Apps Script ได้',
+    });
+  }
+});
+
+app.post('/api/submissions/drive-relay/sync', async (req, res) => {
+  const caller = await verifySupabaseCaller(req);
+  if (!caller.ok) {
+    return res.status(caller.status).json({ error: caller.error });
+  }
+  if (caller.role !== 'admin') {
+    return res.status(403).json({ error: 'เฉพาะผู้ดูแลระบบเท่านั้นที่สามารถซิงก์ไฟล์เข้า Google Drive ได้' });
+  }
+
+  const workItemId = String(req.body?.workItemId || '').trim();
+  if (!workItemId || workItemId.length > 80 || !/^[a-zA-Z0-9_-]+$/.test(workItemId)) {
+    return res.status(400).json({ error: 'รหัสรายการงานไม่ถูกต้อง' });
+  }
+
+  const data = readSubmissionsData();
+  if (!data.driveRelay?.enabled || !data.driveRelay?.webAppUrl) {
+    return res.status(400).json({
+      error: 'กรุณาเปิดใช้งานและบันทึกตัวช่วย Google Apps Script ก่อนซิงก์ไฟล์เข้า Drive',
+    });
+  }
+
+  const itemSetting = data.settings[workItemId] || {};
+  const workItemMeta = await fetchSupabaseWorkItem(caller.token, workItemId);
+  const effectiveDriveUrl = (itemSetting.targetDriveUrl || workItemMeta?.driveUrl || '').trim();
+  const targetFolderId = extractGoogleDriveFolderId(effectiveDriveUrl);
+  if (!targetFolderId) {
+    return res.status(400).json({
+      error: 'รายการงานนี้ยังไม่มีลิงก์โฟลเดอร์ Google Drive ปลายทาง',
+    });
+  }
+
+  const pendingSubs = data.submissions.filter(
+    (entry) => entry.workItemId === workItemId && Boolean(entry.storedRelPath) && !entry.driveFileUrl,
+  );
+  if (pendingSubs.length === 0) {
+    return res.json({
+      syncedCount: 0,
+      failedCount: 0,
+      submissions: data.submissions
+        .slice()
+        .sort((a, b) => String(b.submittedAt).localeCompare(String(a.submittedAt)))
+        .map(toPublicSubmissionRecord),
+    });
+  }
+
+  let syncedCount = 0;
+  let failedCount = 0;
+  let lastError = '';
+
+  for (const sub of pendingSubs) {
+    let absPath;
+    try {
+      absPath = resolveSafeSubmissionFilePath(sub.storedRelPath);
+    } catch {
+      failedCount++;
+      continue;
+    }
+    if (!fs.existsSync(absPath)) {
+      failedCount++;
+      continue;
+    }
+
+    try {
+      const buffer = fs.readFileSync(absPath);
+      const ext = path.extname(sub.fileName || absPath).toLowerCase();
+      const driveRes = await uploadFileViaDriveRelay({
+        webAppUrl: data.driveRelay.webAppUrl,
+        sharedSecret: data.driveRelay.sharedSecret,
+        targetFolderId,
+        workItemTitle: sub.workItemTitle || workItemMeta?.title || 'งานวิชาการ',
+        teacherName: sub.teacherName || 'ครูผู้ส่งงาน',
+        fileName: sub.fileName || path.basename(absPath),
+        mimeType: getSafeMimeTypeForExtension(ext),
+        contentBase64: buffer.toString('base64'),
+        note: sub.note || '',
+      });
+      sub.driveFileUrl = driveRes.driveFileUrl;
+      sub.driveFolderUrl = driveRes.driveFolderUrl || effectiveDriveUrl;
+      sub.storageMode = 'google_drive';
+      syncedCount++;
+    } catch (err) {
+      failedCount++;
+      lastError = err instanceof Error ? err.message : 'ส่งไฟล์เข้า Google Drive ไม่สำเร็จ';
+    }
+  }
+
+  const saved = writeSubmissionsDataAtomic(data);
+  if (syncedCount === 0 && failedCount > 0) {
+    return res.status(502).json({
+      error: lastError || 'ไม่สามารถซิงก์ไฟล์เข้า Google Drive ได้',
+    });
+  }
+
+  return res.json({
+    syncedCount,
+    failedCount,
+    lastError,
+    submissions: saved.submissions
+      .slice()
+      .sort((a, b) => String(b.submittedAt).localeCompare(String(a.submittedAt)))
+      .map(toPublicSubmissionRecord),
   });
 });
 
@@ -420,17 +652,25 @@ app.put('/api/submissions/settings/:itemId', async (req, res) => {
   const enabled = Boolean(body.enabled);
   const deadline = String(body.deadline || '').trim();
   const note = String(body.note || '').trim().slice(0, 300);
+  const targetDriveUrl = String(body.targetDriveUrl || '').trim();
 
   if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) {
     return res.status(400).json({ error: 'รูปแบบวันครบกำหนดส่งไม่ถูกต้อง (YYYY-MM-DD)' });
   }
+  if (targetDriveUrl && !extractGoogleDriveFolderId(targetDriveUrl)) {
+    return res.status(400).json({
+      error: 'ลิงก์โฟลเดอร์ Google Drive ปลายทางต้องเป็นลิงก์โฟลเดอร์ (เช่น https://drive.google.com/drive/folders/...)',
+    });
+  }
 
   const data = readSubmissionsData();
+  const prevSetting = data.settings[itemId] || {};
   const setting = {
     workItemId: itemId,
     enabled,
     deadline,
     note,
+    targetDriveUrl: body.targetDriveUrl !== undefined ? targetDriveUrl : prevSetting.targetDriveUrl || '',
     updatedAt: new Date().toISOString(),
   };
   data.settings[itemId] = setting;
@@ -439,6 +679,7 @@ app.put('/api/submissions/settings/:itemId', async (req, res) => {
   return res.json({
     setting,
     settings: saved.settings,
+    driveRelayActive: Boolean(saved.driveRelay?.enabled && saved.driveRelay?.webAppUrl),
     updatedAt: saved.updatedAt,
   });
 });
@@ -493,6 +734,89 @@ app.get('/api/submissions/admin', async (req, res) => {
   });
 });
 
+app.get('/api/submissions/export-zip', async (req, res) => {
+  const caller = await verifySupabaseCaller(req);
+  if (!caller.ok) {
+    return res.status(caller.status).json({ error: caller.error });
+  }
+  if (caller.role !== 'admin') {
+    return res.status(403).json({ error: 'เฉพาะผู้ดูแลระบบเท่านั้นที่สามารถดาวน์โหลดไฟล์รวมได้' });
+  }
+
+  const workItemId = String(req.query.workItemId || '').trim();
+  if (!workItemId || workItemId.length > 80 || !/^[a-zA-Z0-9_-]+$/.test(workItemId)) {
+    return res.status(400).json({ error: 'รหัสรายการงานไม่ถูกต้อง' });
+  }
+
+  const data = readSubmissionsData();
+  const matching = data.submissions
+    .filter((entry) => entry.workItemId === workItemId && Boolean(entry.storedRelPath))
+    .sort((a, b) => String(a.teacherName).localeCompare(String(b.teacherName)));
+
+  const entries = [];
+  let totalBytes = 0;
+  let archiveTitle = '';
+
+  for (const sub of matching) {
+    let absPath;
+    try {
+      absPath = resolveSafeSubmissionFilePath(sub.storedRelPath);
+    } catch {
+      continue;
+    }
+    if (!fs.existsSync(absPath)) continue;
+
+    const stat = fs.statSync(absPath);
+    if (!stat.isFile()) continue;
+    totalBytes += stat.size;
+    if (totalBytes > MAX_ZIP_EXPORT_BYTES) {
+      return res.status(413).json({
+        error: 'ขนาดไฟล์รวมเกิน 150 MB กรุณาดาวน์โหลดแยกตามรายบุคคล',
+      });
+    }
+
+    const workSeg = sanitizeFolderSegment(sub.workItemTitle, 'งานวิชาการ');
+    const teacherSeg = sanitizeFolderSegment(sub.teacherName, 'ครูผู้ส่งงาน');
+    const fileSeg = sanitizeFolderSegment(sub.fileName || path.basename(absPath), 'submission');
+    if (!archiveTitle) archiveTitle = workSeg;
+
+    entries.push({
+      path: `${workSeg}/${teacherSeg}/${fileSeg}`,
+      data: fs.readFileSync(absPath),
+      mtime: sub.submittedAt ? new Date(sub.submittedAt) : stat.mtime,
+    });
+  }
+
+  if (entries.length === 0) {
+    return res.status(404).json({
+      error: 'ยังไม่มีไฟล์ที่อัปโหลดเข้ามาในรายการงานนี้',
+    });
+  }
+
+  const zipBuffer = buildZipBuffer(entries);
+  const downloadZipName = `${archiveTitle || workItemId}-${new Date().toISOString().slice(0, 10)}.zip`;
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="submissions.zip"; filename*=UTF-8''${encodeURIComponent(downloadZipName)}`,
+  );
+  return res.send(zipBuffer);
+});
+
+function isValidGoogleDriveUrl(rawUrl) {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return false;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === 'drive.google.com' || host === 'docs.google.com';
+  } catch {
+    return false;
+  }
+}
+
 app.post('/api/submissions', async (req, res) => {
   const caller = await verifySupabaseCaller(req);
   if (!caller.ok) {
@@ -506,9 +830,14 @@ app.post('/api/submissions', async (req, res) => {
   const workItemId = String(body.workItemId || '').trim();
   const note = String(body.note || '').trim().slice(0, 500);
   const externalUrl = String(body.externalUrl || '').trim();
+  const driveUploaded = Boolean(body.driveUploaded);
   const fileName = String(body.fileName || '').trim();
-  const mimeType = String(body.mimeType || '').trim().slice(0, 120);
   const contentBase64 = typeof body.contentBase64 === 'string' ? body.contentBase64.trim() : '';
+  const directDriveFileUrl = String(body.driveFileUrl || '').trim();
+  const directDriveFolderUrl = String(body.driveFolderUrl || '').trim();
+  const directDriveFileName = String(body.directDriveFileName || '').trim();
+  const directDriveMimeType = String(body.directDriveMimeType || '').trim().slice(0, 120);
+  const directDriveFileSizeRaw = Number(body.directDriveFileSize || 0);
 
   if (!workItemId || workItemId.length > 80 || !/^[a-zA-Z0-9_-]+$/.test(workItemId)) {
     return res.status(400).json({ error: 'กรุณาเลือกรายการงานที่ต้องการส่ง' });
@@ -523,10 +852,19 @@ app.post('/api/submissions', async (req, res) => {
   if (externalUrl && !isValidHttpUrl(externalUrl)) {
     return res.status(400).json({ error: 'ลิงก์เอกสารแนบต้องขึ้นต้นด้วย https:// หรือ http://' });
   }
+  if (directDriveFileUrl && !isValidGoogleDriveUrl(directDriveFileUrl)) {
+    return res.status(400).json({ error: 'ลิงก์ไฟล์ Google Drive ไม่ถูกต้อง' });
+  }
+  if (directDriveFolderUrl && !isValidGoogleDriveUrl(directDriveFolderUrl)) {
+    return res.status(400).json({ error: 'ลิงก์โฟลเดอร์ Google Drive ไม่ถูกต้อง' });
+  }
 
   const hasFilePayload = Boolean(fileName && contentBase64);
-  if (!hasFilePayload && !externalUrl) {
-    return res.status(400).json({ error: 'กรุณาเลือกไฟล์งานที่ต้องการอัปโหลด หรือแนบลิงก์เอกสาร' });
+  const hasDirectDriveUpload = Boolean(directDriveFileUrl);
+  if (!hasFilePayload && !hasDirectDriveUpload && !externalUrl && !driveUploaded) {
+    return res.status(400).json({
+      error: 'กรุณาเลือกไฟล์งาน แนบลิงก์เอกสาร หรือยืนยันการส่งเข้าโฟลเดอร์ Google Drive',
+    });
   }
 
   const workItemMeta = await fetchSupabaseWorkItem(caller.token, workItemId);
@@ -536,10 +874,16 @@ app.post('/api/submissions', async (req, res) => {
 
   const workFolder = sanitizeFolderSegment(workItemMeta.title, 'งานวิชาการ');
   const teacherFolder = sanitizeFolderSegment(caller.fullName, 'ครูผู้ส่งงาน');
+  const effectiveDriveUrl = (itemSetting.targetDriveUrl || workItemMeta.driveUrl || '').trim();
   let folderPath = `${workFolder}/${teacherFolder}`;
   let storedRelPath = '';
   let savedFileName = '';
   let savedFileSize = 0;
+  let resolvedMimeType = '';
+  let driveFileUrl = directDriveFileUrl;
+  let driveFolderUrl = directDriveFolderUrl || (isValidHttpUrl(effectiveDriveUrl) ? effectiveDriveUrl : '');
+  let storageMode =
+    hasDirectDriveUpload || (driveUploaded && !hasFilePayload) ? 'google_drive' : 'portal_server';
 
   if (hasFilePayload) {
     let buffer;
@@ -567,11 +911,59 @@ app.post('/api/submissions', async (req, res) => {
       storedRelPath = savedFile.storedRelPath;
       savedFileName = savedFile.displayFileName;
       savedFileSize = savedFile.fileSize;
+      const ext = path.extname(savedFileName).toLowerCase();
+      resolvedMimeType = getSafeMimeTypeForExtension(ext);
+
+      // Forward uploaded file into attached Google Drive folder via Apps Script relay ONLY if not already uploaded directly
+      const targetFolderId = extractGoogleDriveFolderId(effectiveDriveUrl);
+      if (
+        !hasDirectDriveUpload &&
+        data.driveRelay?.enabled &&
+        data.driveRelay?.webAppUrl &&
+        targetFolderId
+      ) {
+        try {
+          const driveRes = await uploadFileViaDriveRelay({
+            webAppUrl: data.driveRelay.webAppUrl,
+            sharedSecret: data.driveRelay.sharedSecret,
+            targetFolderId,
+            workItemTitle: workItemMeta.title,
+            teacherName: caller.fullName,
+            fileName: savedFileName,
+            mimeType: resolvedMimeType,
+            contentBase64: buffer.toString('base64'),
+            note,
+          });
+          driveFileUrl = driveRes.driveFileUrl;
+          driveFolderUrl = driveRes.driveFolderUrl || effectiveDriveUrl;
+          storageMode = 'google_drive';
+        } catch (driveErr) {
+          deleteSubmissionFile(storedRelPath);
+          return res.status(502).json({
+            error:
+              driveErr instanceof Error
+                ? `ส่งไฟล์เข้า Google Drive ไม่สำเร็จ: ${driveErr.message}`
+                : 'ไม่สามารถส่งไฟล์เข้า Google Drive ปลายทางได้',
+          });
+        }
+      }
     } catch (err) {
       return res.status(400).json({
         error: err instanceof Error ? err.message : 'ไม่สามารถบันทึกไฟล์ที่อัปโหลดได้',
       });
     }
+  } else if (hasDirectDriveUpload) {
+    savedFileName = sanitizeFolderSegment(directDriveFileName || fileName, 'submission').slice(0, 180);
+    savedFileSize = Number.isFinite(directDriveFileSizeRaw)
+      ? Math.max(0, Math.min(200 * 1024 * 1024, Math.floor(directDriveFileSizeRaw)))
+      : 0;
+    const ext = path.extname(savedFileName).toLowerCase();
+    resolvedMimeType = directDriveMimeType || getSafeMimeTypeForExtension(ext);
+    storageMode = 'google_drive';
+  } else if (driveUploaded && !driveFolderUrl) {
+    return res.status(400).json({
+      error: 'รายการงานนี้ยังไม่มีลิงก์โฟลเดอร์ Google Drive กรุณาอัปโหลดไฟล์หรือแนบลิงก์แทน',
+    });
   }
 
   const record = {
@@ -585,9 +977,13 @@ app.post('/api/submissions', async (req, res) => {
     folderPath,
     fileName: savedFileName,
     storedRelPath,
-    mimeType: hasFilePayload ? mimeType || 'application/octet-stream' : '',
+    mimeType: resolvedMimeType,
     fileSize: savedFileSize,
     externalUrl,
+    driveFileUrl,
+    driveFolderUrl,
+    driveUploaded: Boolean(driveUploaded || hasDirectDriveUpload || storageMode === 'google_drive'),
+    storageMode,
     note,
     submittedAt: new Date().toISOString(),
   };
@@ -596,6 +992,47 @@ app.post('/api/submissions', async (req, res) => {
   const saved = writeSubmissionsDataAtomic(data);
 
   return res.status(201).json({
+    submission: toPublicSubmissionRecord(record),
+    updatedAt: saved.updatedAt,
+  });
+});
+
+app.patch('/api/submissions/:id/drive-link', async (req, res) => {
+  const caller = await verifySupabaseCaller(req);
+  if (!caller.ok) {
+    return res.status(caller.status).json({ error: caller.error });
+  }
+  if (caller.role !== 'admin') {
+    return res.status(403).json({ error: 'เฉพาะผู้ดูแลระบบเท่านั้นที่สามารถผุกลิงก์ Google Drive ได้' });
+  }
+
+  const subId = String(req.params.id || '').trim();
+  const body = req.body || {};
+  const driveFileUrl = String(body.driveFileUrl || '').trim();
+  const driveFolderUrl = String(body.driveFolderUrl || '').trim();
+
+  if (!isValidGoogleDriveUrl(driveFileUrl)) {
+    return res.status(400).json({ error: 'ลิงก์ไฟล์ Google Drive ไม่ถูกต้อง' });
+  }
+  if (driveFolderUrl && !isValidGoogleDriveUrl(driveFolderUrl)) {
+    return res.status(400).json({ error: 'ลิงก์โฟลเดอร์ Google Drive ไม่ถูกต้อง' });
+  }
+
+  const data = readSubmissionsData();
+  const record = data.submissions.find((entry) => entry.id === subId);
+  if (!record) {
+    return res.status(404).json({ error: 'ไม่พบรายการส่งงานที่ต้องการอัปเดต' });
+  }
+
+  record.driveFileUrl = driveFileUrl;
+  if (driveFolderUrl) {
+    record.driveFolderUrl = driveFolderUrl;
+  }
+  record.driveUploaded = true;
+  record.storageMode = 'google_drive';
+
+  const saved = writeSubmissionsDataAtomic(data);
+  return res.json({
     submission: toPublicSubmissionRecord(record),
     updatedAt: saved.updatedAt,
   });

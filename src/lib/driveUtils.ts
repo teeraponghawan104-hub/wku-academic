@@ -157,3 +157,45 @@ export function matchesSearchQuery(fields: (string | undefined)[], rawQuery: str
     );
   });
 }
+
+export function extractGoogleDriveFolderId(rawUrl?: string | null): string {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    const host = parsed.hostname.toLowerCase();
+    if (host !== 'drive.google.com' && host !== 'docs.google.com') return '';
+
+    const folderMatch = parsed.pathname.match(/\/folders\/([a-zA-Z0-9_-]{10,})/);
+    if (folderMatch) return folderMatch[1];
+
+    const idParam = parsed.searchParams.get('id');
+    if (
+      idParam &&
+      /^[a-zA-Z0-9_-]{10,}$/.test(idParam) &&
+      (parsed.pathname.includes('folderview') || parsed.pathname === '/open')
+    ) {
+      return idParam;
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+export function isValidAppsScriptExecUrl(rawUrl?: string | null): boolean {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.hostname.toLowerCase() !== 'script.google.com') return false;
+    return (
+      /^\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(parsed.pathname) ||
+      /^\/a\/macros\/[a-zA-Z0-9.-]+\/s\/[a-zA-Z0-9_-]+\/exec$/.test(parsed.pathname)
+    );
+  } catch {
+    return false;
+  }
+}

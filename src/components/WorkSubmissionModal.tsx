@@ -4,9 +4,12 @@ import {
   Download,
   ExternalLink,
   FileUp,
+  FolderOpen,
   FolderTree,
   Link2,
   Lock,
+  LogOut,
+  RefreshCw,
   Upload,
   X,
 } from 'lucide-react';
@@ -18,11 +21,23 @@ import {
   formatThaiDateTime,
   isSafeHttpUrl,
 } from '../lib/submissionHelpers';
+import { extractGoogleDriveFolderId } from '../lib/driveUtils';
+import {
+  ensureGoogleDriveAccessToken,
+  getGoogleDriveAuthState,
+  signInWithGoogleDrive,
+  signOutGoogleDrive,
+  subscribeGoogleDriveAuth,
+  uploadBlobToGoogleDriveFolder,
+  type GoogleDriveAuthState,
+} from '../lib/googleDriveAuth';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface WorkSubmissionModalProps {
   open: boolean;
   item: WorkItem | null;
   setting?: WorkSubmissionSetting | null;
+  driveRelayActive?: boolean;
   teacherName: string;
   unitName: string;
   existingSubmissions?: WorkSubmission[];
@@ -37,6 +52,7 @@ export function WorkSubmissionModal({
   open,
   item,
   setting,
+  driveRelayActive = false,
   teacherName,
   unitName,
   existingSubmissions = [],
@@ -45,17 +61,29 @@ export function WorkSubmissionModal({
 }: WorkSubmissionModalProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [externalUrl, setExternalUrl] = useState('');
+  const [driveUploaded, setDriveUploaded] = useState(false);
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [submitStatusText, setSubmitStatusText] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState('');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [googleAuth, setGoogleAuth] = useState<GoogleDriveAuthState>(() => getGoogleDriveAuthState());
+  const [signingInGoogle, setSigningInGoogle] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return subscribeGoogleDriveAuth(setGoogleAuth);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     setSelectedFile(null);
     setExternalUrl('');
+    setDriveUploaded(false);
     setNote('');
+    setSubmitStatusText('');
+    setIsDragging(false);
     setError('');
   }, [open, item?.id]);
 
@@ -77,37 +105,108 @@ export function WorkSubmissionModal({
     teacherName,
     selectedFile?.name || 'ชื่อไฟล์ของคุณ',
   );
+  const effectiveDriveUrl = (setting?.targetDriveUrl || item.driveUrl || '').trim();
+  const targetFolderId = extractGoogleDriveFolderId(effectiveDriveUrl);
+  const hasDriveLink = isSafeHttpUrl(effectiveDriveUrl);
+  const directDriveReady = Boolean(googleAuth.hasLinkedAccount && targetFolderId);
+  const sendsToGoogleDrive = Boolean(directDriveReady || (driveRelayActive && targetFolderId));
+  const maxFileBytes = directDriveReady ? 50 * 1024 * 1024 : 15 * 1024 * 1024;
+  const maxFileMbLabel = directDriveReady ? '50 MB' : '15 MB';
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleGoogleDriveSignIn = async (switchAccount = false) => {
     setError('');
-    const file = e.target.files?.[0] || null;
+    setSigningInGoogle(true);
+    try {
+      await signInWithGoogleDrive({ switchAccount });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'เข้าสู่ระบบ Google Drive ไม่สำเร็จ';
+      if (!msg.includes('ยกเลิก')) {
+        setError(msg);
+      }
+    } finally {
+      setSigningInGoogle(false);
+    }
+  };
+
+  const acceptChosenFile = (file: File | null) => {
+    setError('');
     if (!file) {
       setSelectedFile(null);
       return;
     }
-    if (file.size > 15 * 1024 * 1024) {
-      setError('ขนาดไฟล์ต้องไม่เกิน 15 MB');
-      e.target.value = '';
+    if (file.size > maxFileBytes) {
+      setError(
+        directDriveReady
+          ? 'ขนาดไฟล์ต้องไม่เกิน 50 MB'
+          : 'ขนาดไฟล์ต้องไม่เกิน 15 MB (หากต้องการส่งไฟล์ใหญ่ถึง 50 MB กรุณากดเข้าสู่ระบบ Google Drive ด้านบนก่อน)',
+      );
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
     setSelectedFile(file);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    acceptChosenFile(e.target.files?.[0] || null);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0] || null;
+    acceptChosenFile(file);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    if (!selectedFile && !externalUrl.trim()) {
-      setError('กรุณาเลือกไฟล์งานจากเครื่อง หรือวางลิงก์เอกสารอย่างน้อย 1 อย่าง');
+    if (!selectedFile && !externalUrl.trim() && !driveUploaded) {
+      setError('กรุณาเลือกไฟล์งานจากเครื่อง วางลิงก์เอกสาร หรือยืนยันว่าอัปโหลดเข้า Google Drive แล้ว');
       return;
     }
 
     setSubmitting(true);
     try {
+      let directDriveUpload:
+        | {
+            driveFileUrl: string;
+            driveFolderUrl: string;
+            fileName: string;
+            fileSize: number;
+            mimeType: string;
+          }
+        | null = null;
+
+      if (directDriveReady && selectedFile && targetFolderId) {
+        setSubmitStatusText('กำลังเชื่อมต่อและอัปโหลดไฟล์เข้าโฟลเดอร์ Google Drive...');
+        const accessToken = await ensureGoogleDriveAccessToken();
+        const uploaded = await uploadBlobToGoogleDriveFolder({
+          parentFolderId: targetFolderId,
+          teacherName,
+          fileName: selectedFile.name,
+          fileBlob: selectedFile,
+          mimeType: selectedFile.type || 'application/octet-stream',
+          note: note.trim(),
+          accessToken,
+        });
+        directDriveUpload = {
+          driveFileUrl: uploaded.driveFileUrl,
+          driveFolderUrl: uploaded.driveFolderUrl,
+          fileName: selectedFile.name,
+          fileSize: selectedFile.size,
+          mimeType: selectedFile.type || 'application/octet-stream',
+        };
+      }
+
+      setSubmitStatusText('กำลังบันทึกข้อมูลการส่งงาน...');
+      const keepLocalBackup = Boolean(selectedFile && selectedFile.size <= 15 * 1024 * 1024);
       const created = await api.submitWork({
         workItemId: item.id,
-        file: selectedFile,
+        file: keepLocalBackup ? selectedFile : null,
         externalUrl: externalUrl.trim(),
+        driveUploaded: Boolean(driveUploaded || directDriveUpload),
+        directDriveUpload,
         note: note.trim(),
       });
       onSubmitted(created);
@@ -116,6 +215,7 @@ export function WorkSubmissionModal({
       setError(err instanceof Error ? err.message : 'ส่งงานไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     } finally {
       setSubmitting(false);
+      setSubmitStatusText('');
     }
   };
 
@@ -153,7 +253,7 @@ export function WorkSubmissionModal({
               ส่งงาน: {item.title}
             </h2>
             <p className="mt-0.5 text-[13px] text-white/95">
-              ระบบจะสร้างโฟลเดอร์ย่อยตามชื่อคุณครูให้อัตโนมัติและบันทึกเวลาส่ง
+              ระบบจัดเก็บไฟล์ตามชื่อคุณครูให้อัตโนมัติและบันทึกเวลาส่งทันที
             </p>
           </div>
           <button
@@ -181,19 +281,34 @@ export function WorkSubmissionModal({
 
             {/* Locked Teacher Identity */}
             <div className="rounded-xl border border-[#dce3ec] bg-[#f8fafc] p-4">
-              <div className="flex items-center justify-between gap-2 text-[12.5px] font-medium text-[#475569]">
-                <span className="inline-flex items-center gap-1.5">
-                  <Lock className="h-3.5 w-3.5 text-[#0058e0]" />
-                  <span>ผู้ส่งงาน (ระบุจากบัญชีครูที่เข้าสู่ระบบโดยอัตโนมัติ)</span>
-                </span>
+              <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#475569]">
+                <Lock className="h-3.5 w-3.5 text-[#0058e0]" />
+                <span>ผู้ส่งงาน (ระบุจากบัญชีครูอัตโนมัติ)</span>
               </div>
-              <p className="mt-1.5 text-[15px] font-semibold text-[#1b1b1b]">{teacherName}</p>
+              <p className="mt-1 text-[15px] font-semibold text-[#1b1b1b]">{teacherName}</p>
               {unitName && <p className="text-[13px] text-[#475569]">สังกัด: {unitName}</p>}
 
-              <div className="mt-3 flex items-start gap-2 border-t border-[#e2e8f0] pt-2.5 text-[12.5px] text-[#475569]">
+              <div className="mt-2.5 flex items-start gap-2 border-t border-[#e2e8f0] pt-2.5 text-[12.5px] text-[#475569]">
                 <FolderTree className="mt-0.5 h-4 w-4 shrink-0 text-[#0f6741]" />
-                <div className="min-w-0">
-                  <span className="block font-medium text-[#334155]">โฟลเดอร์จัดเก็บอัตโนมัติ</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-[#334155]">
+                      {sendsToGoogleDrive
+                        ? 'ส่งตรงเข้าโฟลเดอร์ Google Drive อัตโนมัติ'
+                        : 'โฟลเดอร์จัดเก็บอัตโนมัติ (บนระบบเว็บไซต์)'}
+                    </span>
+                    {sendsToGoogleDrive && hasDriveLink && (
+                      <a
+                        href={effectiveDriveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[12px] font-medium text-[#0f6741] hover:underline"
+                      >
+                        <span>เปิด Drive ปลายทาง</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
                   <span className="mt-0.5 block break-all font-mono text-[12px] text-[#0058e0]">
                     {previewFolderPath}
                   </span>
@@ -211,13 +326,79 @@ export function WorkSubmissionModal({
               </div>
             )}
 
-            {/* File Picker */}
+            {/* Direct Google Drive Sign-in (when work item has a Google Drive folder) */}
+            {targetFolderId && !driveRelayActive && (
+              <div
+                className={`rounded-xl border p-3.5 ${
+                  directDriveReady
+                    ? 'border-[#0f6741]/30 bg-[#ecfdf5]/70'
+                    : 'border-[#bfdbfe] bg-[#f8fbff]'
+                }`}
+              >
+                {directDriveReady ? (
+                  <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[#0f6741]">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <span className="truncate">
+                          เข้าสู่ระบบ Google Drive แล้ว ({googleAuth.email})
+                        </span>
+                      </p>
+                      <p className="mt-0.5 text-[12px] text-[#334155]">
+                        เมื่อกดส่งงาน ไฟล์จะถูกอัปโหลดเข้าโฟลเดอร์ Google Drive ของงานนี้โดยตรง (สูงสุด 50 MB)
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleGoogleDriveSignIn(true)}
+                        disabled={signingInGoogle || submitting}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12px] font-medium text-[#1b1b1b] hover:border-[#0058e0] hover:text-[#0058e0] disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${signingInGoogle ? 'animate-spin' : ''}`} />
+                        <span>เปลี่ยนบัญชี</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void signOutGoogleDrive()}
+                        disabled={submitting}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#fecaca] bg-white px-2.5 text-[12px] font-medium text-[#b91c1c] hover:bg-[#fef2f2] disabled:opacity-50"
+                      >
+                        <LogOut className="h-3 w-3" />
+                        <span>ออก</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] font-semibold text-[#1e3a8a]">
+                        เข้าสู่ระบบ Google Drive เพื่อส่งไฟล์เข้าโฟลเดอร์ Drive โดยตรง
+                      </p>
+                      <p className="mt-0.5 text-[12px] text-[#475569]">
+                        เลือกบัญชี Gmail ใดก็ได้เพียงครั้งเดียว ระบบจะจำบัญชีไว้ให้จนกว่าจะเปลี่ยนเอง (หรือข้ามไปส่งเข้าเว็บไซต์ได้ทันที)
+                      </p>
+                    </div>
+                    <div className="shrink-0">
+                      <GoogleSignInButton
+                        compact
+                        onClick={() => void handleGoogleDriveSignIn(true)}
+                        loading={signingInGoogle}
+                        label="เข้าสู่ระบบ Google (เลือกเมลได้)"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Primary Upload: File Picker + Drag & Drop */}
             <div>
               <label
                 htmlFor="submission-file-input"
                 className="mb-1.5 block text-[14px] font-medium text-[#1b1b1b]"
               >
-                อัปโหลดไฟล์งานจากเครื่อง (PDF, Word, Excel, PowerPoint, รูปภาพ, ZIP สูงสุด 15 MB)
+                อัปโหลดไฟล์งานจากเครื่อง (PDF, Word, Excel, PowerPoint, รูปภาพ, ZIP สูงสุด {maxFileMbLabel})
               </label>
               <input
                 ref={fileInputRef}
@@ -227,7 +408,19 @@ export function WorkSubmissionModal({
                 onChange={handleFileChange}
                 className="sr-only"
               />
-              <div className="flex flex-col gap-2 rounded-xl border border-dashed border-[#94a3b8] bg-[#f8fafc] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                className={`flex flex-col gap-2 rounded-xl border border-dashed p-4 transition-colors sm:flex-row sm:items-center sm:justify-between ${
+                  isDragging
+                    ? 'border-[#0058e0] bg-[#eff6ff]'
+                    : 'border-[#94a3b8] bg-[#f8fafc]'
+                }`}
+              >
                 <div className="min-w-0">
                   {selectedFile ? (
                     <>
@@ -240,9 +433,11 @@ export function WorkSubmissionModal({
                     </>
                   ) : (
                     <>
-                      <p className="text-[14px] font-medium text-[#334155]">ยังไม่ได้เลือกไฟล์</p>
+                      <p className="text-[14px] font-medium text-[#334155]">
+                        ลากไฟล์มาวางที่นี่ หรือกด “เลือกไฟล์”
+                      </p>
                       <p className="text-[12.5px] text-[#64748b]">
-                        คลิกปุ่มด้านขวาเพื่อเลือกไฟล์เอกสารที่ต้องการส่ง
+                        ส่งงานได้ทันทีโดยไม่ต้องตั้งค่าเพิ่มเติม
                       </p>
                     </>
                   )}
@@ -271,6 +466,41 @@ export function WorkSubmissionModal({
                 </div>
               </div>
             </div>
+
+            {/* Optional Shortcut: Open Google Drive Folder directly when auto-Drive relay is not active */}
+            {hasDriveLink && !sendsToGoogleDrive && (
+              <div className="rounded-xl border border-[#0f6741]/25 bg-[#ecfdf5]/60 p-3.5">
+                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] font-semibold text-[#0f6741]">
+                      หรือวางไฟล์ในโฟลเดอร์ Google Drive โดยตรง (กรณีไฟล์ใหญ่)
+                    </p>
+                    <p className="text-[12px] text-[#475569]">
+                      กดเปิดโฟลเดอร์เพื่ออัปโหลดไฟล์ใน Drive ด้วยตนเอง แล้วติ๊กยืนยันด้านล่างเพื่อลงเวลาส่งงาน
+                    </p>
+                  </div>
+                  <a
+                    href={effectiveDriveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#0f6741]/35 bg-white px-3 text-[12.5px] font-medium whitespace-nowrap text-[#0f6741] transition-colors hover:bg-[#d1fae5]"
+                  >
+                    <FolderOpen className="h-4 w-4" />
+                    <span>เปิดโฟลเดอร์ Drive</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+                <label className="mt-2.5 flex cursor-pointer items-center gap-2 border-t border-[#0f6741]/15 pt-2.5 text-[13px] font-medium text-[#1b1b1b]">
+                  <input
+                    type="checkbox"
+                    checked={driveUploaded}
+                    onChange={(e) => setDriveUploaded(e.target.checked)}
+                    className="h-4 w-4 accent-[#0f6741]"
+                  />
+                  <span>ฉันนำไฟล์ไปวางในโฟลเดอร์ Google Drive ของงานนี้เรียบร้อยแล้ว</span>
+                </label>
+              </div>
+            )}
 
             {/* Optional External / Google Drive Link */}
             <div>
@@ -325,13 +555,26 @@ export function WorkSubmissionModal({
                     >
                       <div className="min-w-0">
                         <p className="truncate font-medium text-[#1b1b1b]">
-                          {sub.fileName || sub.externalUrl}
+                          {sub.fileName ||
+                            sub.externalUrl ||
+                            (sub.driveUploaded ? 'ส่งเข้าโฟลเดอร์ Google Drive แล้ว' : 'ส่งงานแล้ว')}
                         </p>
                         <p className="text-[11.5px] text-[#64748b] tabular-nums">
                           {formatThaiDateTime(sub.submittedAt)}
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        {isSafeHttpUrl(sub.driveFileUrl) && (
+                          <a
+                            href={sub.driveFileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#0f6741]/35 bg-[#ecfdf5] px-2 py-1 text-[12px] font-medium text-[#0f6741] hover:bg-[#d1fae5]"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>Drive</span>
+                          </a>
+                        )}
                         {sub.hasFile && (
                           <button
                             type="button"
@@ -352,6 +595,17 @@ export function WorkSubmissionModal({
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
                             <span>เปิดลิงก์</span>
+                          </a>
+                        )}
+                        {!sub.driveFileUrl && isSafeHttpUrl(sub.driveFolderUrl) && (
+                          <a
+                            href={sub.driveFolderUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#0f6741]/35 bg-[#ecfdf5] px-2 py-1 text-[12px] font-medium text-[#0f6741] hover:bg-[#d1fae5]"
+                          >
+                            <FolderTree className="h-3.5 w-3.5" />
+                            <span>โฟลเดอร์ Drive</span>
                           </a>
                         )}
                       </div>
@@ -378,7 +632,7 @@ export function WorkSubmissionModal({
               className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0f6741] px-5 text-[14px] font-medium text-white transition-colors hover:bg-[#0b5233] disabled:opacity-60"
             >
               <Upload className="h-4 w-4" />
-              <span>{submitting ? 'กำลังส่งงาน...' : 'ยืนยันส่งงาน'}</span>
+              <span>{submitting ? submitStatusText || 'กำลังส่งงาน...' : 'ยืนยันส่งงาน'}</span>
             </button>
           </div>
         </form>

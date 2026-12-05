@@ -40,6 +40,7 @@ interface TeacherPanelProps {
   data: TeacherPortalData;
   workItems?: WorkItem[];
   submissionSettings?: Record<string, WorkSubmissionSetting>;
+  driveRelayActive?: boolean;
   initialTab?: TeacherTab;
   initialSubmitItemId?: string | null;
   onClearInitialSubmitItem?: () => void;
@@ -66,6 +67,7 @@ export function TeacherPanel({
   data,
   workItems = [],
   submissionSettings = {},
+  driveRelayActive = false,
   initialTab = 'submissions',
   initialSubmitItemId = null,
   onClearInitialSubmitItem,
@@ -613,13 +615,36 @@ export function TeacherPanel({
                         <p className="mt-1 text-[12.5px] text-[#64748b] tabular-nums">
                           ส่งเมื่อ {formatThaiDateTime(sub.submittedAt)}
                           {sub.fileSize > 0 ? ` · ${formatFileSize(sub.fileSize)}` : ''}
+                          {sub.driveUploaded && !sub.hasFile ? ' · ส่งเข้าโฟลเดอร์ Google Drive แล้ว' : ''}
                         </p>
                         {sub.note && (
                           <p className="mt-1 text-[13px] text-[#334155]">หมายเหตุ: {sub.note}</p>
                         )}
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        {isSafeHttpUrl(sub.driveFileUrl) && (
+                          <a
+                            href={sub.driveFileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#0f6741]/35 bg-[#ecfdf5] px-2.5 text-[12.5px] font-medium text-[#0f6741] hover:bg-[#d1fae5]"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>เปิดใน Drive</span>
+                          </a>
+                        )}
+                        {isSafeHttpUrl(sub.driveFolderUrl) && (
+                          <a
+                            href={sub.driveFolderUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] font-medium text-[#334155] hover:bg-[#f8fafc]"
+                          >
+                            <FolderTree className="h-3.5 w-3.5 text-[#0f6741]" />
+                            <span>โฟลเดอร์ Drive</span>
+                          </a>
+                        )}
                         {sub.hasFile && (
                           <button
                             type="button"
@@ -1027,6 +1052,7 @@ export function TeacherPanel({
         open={Boolean(submittingItem)}
         item={submittingItem}
         setting={submittingItem ? liveSettings[submittingItem.id] || null : null}
+        driveRelayActive={driveRelayActive}
         teacherName={data.member.fullName}
         unitName={data.unit.shortName || data.unit.name}
         existingSubmissions={

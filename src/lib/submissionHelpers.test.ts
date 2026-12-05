@@ -138,3 +138,25 @@ test('isSafeHttpUrl allows only http and https protocols', () => {
   assert.equal(isSafeHttpUrl('data:text/html,<script>alert(1)</script>'), false);
   assert.equal(isSafeHttpUrl(''), false);
 });
+
+import { extractGoogleDriveFolderId, isValidAppsScriptExecUrl } from './driveUtils';
+import { generateAppsScriptCode } from './appsScriptTemplate';
+
+test('client Drive folder ID & Apps Script helpers validate cleanly', () => {
+  assert.equal(
+    extractGoogleDriveFolderId('https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQr'),
+    '1AbCdEfGhIjKlMnOpQr',
+  );
+  assert.equal(
+    extractGoogleDriveFolderId('https://drive.google.com/drive/u/0/folders/9ZyXwVuTsRqPoNmLkJiHg?usp=sharing'),
+    '9ZyXwVuTsRqPoNmLkJiHg',
+  );
+  assert.equal(extractGoogleDriveFolderId('https://example.com/folders/123'), '');
+  assert.equal(isValidAppsScriptExecUrl('https://script.google.com/macros/s/AKfycb123/exec'), true);
+  assert.equal(isValidAppsScriptExecUrl('https://example.com/exec'), false);
+
+  const code = generateAppsScriptCode('abc123secret');
+  assert.ok(code.includes("var RELAY_SECRET = 'abc123secret';"));
+  assert.ok(code.includes('function doPost(e)'));
+  assert.ok(code.includes('findOrCreateSubfolder'));
+});

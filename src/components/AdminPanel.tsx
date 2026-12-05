@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -34,7 +34,7 @@ import { ImageUploadField } from './ImageUploadField';
 interface AdminPanelProps {
   data: AdminPortalData;
   initialTab?: AdminTab;
-  onDataChange: (next: AdminPortalData) => void;
+  onDataChange: (next: AdminPortalData | ((prev: AdminPortalData) => AdminPortalData)) => void;
   onViewPublic: () => void;
   onLogout: () => void;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
@@ -122,12 +122,29 @@ export function AdminPanel({
     return `AC-${String(nextNum).padStart(2, '0')}`;
   }, [data.items.length]);
 
-  const handleSubmissionSettingsChange = (nextSettings: Record<string, WorkSubmissionSetting>) => {
-    onDataChange({
-      ...data,
-      submissionSettings: nextSettings,
-    });
-  };
+  const handleSubmissionSettingsChange = useCallback(
+    (nextSettings: Record<string, WorkSubmissionSetting>) => {
+      onDataChange((prev) => ({
+        ...prev,
+        submissionSettings: nextSettings,
+      }));
+    },
+    [onDataChange],
+  );
+
+  const handleRelayStatusChange = useCallback(
+    (active: boolean) => {
+      onDataChange((prev) =>
+        prev.driveRelayActive === active
+          ? prev
+          : {
+              ...prev,
+              driveRelayActive: active,
+            },
+      );
+    },
+    [onDataChange],
+  );
 
   const handleSaveItem = async (
     payload: Partial<WorkItem>,
@@ -168,6 +185,7 @@ export function AdminPanel({
         enabled: nextEnabled,
         deadline: current?.deadline || '',
         note: current?.note || '',
+        targetDriveUrl: current?.targetDriveUrl,
       });
       onDataChange({
         ...data,
@@ -770,6 +788,7 @@ export function AdminPanel({
             units={data.units}
             submissionSettings={data.submissionSettings || {}}
             onSettingsChange={handleSubmissionSettingsChange}
+            onRelayStatusChange={handleRelayStatusChange}
             onNotify={onNotify}
           />
         )}

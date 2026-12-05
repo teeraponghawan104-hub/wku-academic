@@ -33,6 +33,29 @@ const ALLOWED_EXTENSIONS = new Set([
   '.odp',
 ]);
 
+function createDefaultDriveRelay() {
+  return {
+    enabled: false,
+    webAppUrl: '',
+    sharedSecret: crypto.randomBytes(16).toString('hex'),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function normalizeDriveRelay(raw) {
+  const base = createDefaultDriveRelay();
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    enabled: Boolean(raw.enabled),
+    webAppUrl: typeof raw.webAppUrl === 'string' ? raw.webAppUrl.trim() : '',
+    sharedSecret:
+      typeof raw.sharedSecret === 'string' && raw.sharedSecret.trim().length >= 16
+        ? raw.sharedSecret.trim()
+        : base.sharedSecret,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : base.updatedAt,
+  };
+}
+
 export function ensureSubmissionsStorage() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -44,6 +67,7 @@ export function ensureSubmissionsStorage() {
     const initial = {
       settings: {},
       submissions: [],
+      driveRelay: createDefaultDriveRelay(),
       updatedAt: new Date().toISOString(),
     };
     writeSubmissionsDataAtomic(initial);
@@ -55,15 +79,28 @@ export function readSubmissionsData() {
   try {
     const raw = fs.readFileSync(SUBMISSIONS_DATA_FILE, 'utf8');
     const parsed = JSON.parse(raw);
+    const driveRelay = normalizeDriveRelay(parsed?.driveRelay);
+    if (!parsed?.driveRelay?.sharedSecret) {
+      const migrated = {
+        settings: parsed && typeof parsed.settings === 'object' && parsed.settings ? parsed.settings : {},
+        submissions: Array.isArray(parsed?.submissions) ? parsed.submissions : [],
+        driveRelay,
+        updatedAt: parsed?.updatedAt || new Date().toISOString(),
+      };
+      writeSubmissionsDataAtomic(migrated);
+      return migrated;
+    }
     return {
       settings: parsed && typeof parsed.settings === 'object' && parsed.settings ? parsed.settings : {},
       submissions: Array.isArray(parsed?.submissions) ? parsed.submissions : [],
+      driveRelay,
       updatedAt: parsed?.updatedAt || new Date().toISOString(),
     };
   } catch {
     return {
       settings: {},
       submissions: [],
+      driveRelay: createDefaultDriveRelay(),
       updatedAt: new Date().toISOString(),
     };
   }
@@ -76,12 +113,55 @@ export function writeSubmissionsDataAtomic(data) {
   const next = {
     settings: data.settings || {},
     submissions: Array.isArray(data.submissions) ? data.submissions : [],
+    driveRelay: normalizeDriveRelay(data.driveRelay),
     updatedAt: new Date().toISOString(),
   };
   const tmpFile = `${SUBMISSIONS_DATA_FILE}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(next, null, 2), 'utf8');
   fs.renameSync(tmpFile, SUBMISSIONS_DATA_FILE);
   return next;
+}
+
+export function isValidAppsScriptExecUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.hostname.toLowerCase() !== 'script.google.com') return false;
+    return (
+      /^\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(parsed.pathname) ||
+      /^\/a\/macros\/[a-zA-Z0-9.-]+\/s\/[a-zA-Z0-9_-]+\/exec$/.test(parsed.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function extractGoogleDriveFolderId(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    const host = parsed.hostname.toLowerCase();
+    if (host !== 'drive.google.com' && host !== 'docs.google.com') return '';
+
+    const folderMatch = parsed.pathname.match(/\/folders\/([a-zA-Z0-9_-]{10,})/);
+    if (folderMatch) return folderMatch[1];
+
+    const idParam = parsed.searchParams.get('id');
+    if (
+      idParam &&
+      /^[a-zA-Z0-9_-]{10,}$/.test(idParam) &&
+      (parsed.pathname.includes('folderview') || parsed.pathname === '/open')
+    ) {
+      return idParam;
+    }
+    return '';
+  } catch {
+    return '';
+  }
 }
 
 export function sanitizeFolderSegment(raw, fallback = 'ทั่วไป') {
@@ -215,6 +295,10 @@ export function toPublicSubmissionRecord(record) {
     fileSize: record.fileSize || 0,
     hasFile: Boolean(record.storedRelPath),
     externalUrl: record.externalUrl || '',
+    driveFileUrl: record.driveFileUrl || '',
+    driveFolderUrl: record.driveFolderUrl || '',
+    driveUploaded: Boolean(record.driveUploaded),
+    storageMode: record.storageMode || 'portal_server',
     note: record.note || '',
     submittedAt: record.submittedAt,
   };

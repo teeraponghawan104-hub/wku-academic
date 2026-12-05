@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import type { Category, WorkItem, WorkSubmissionSetting } from '../types';
-import { analyzeDriveUrl } from '../lib/driveUtils';
+import { analyzeDriveUrl, extractGoogleDriveFolderId } from '../lib/driveUtils';
 import { ACADEMIC_ICONS, WorkIcon } from '../lib/icons';
 import { ImageUploadField } from './ImageUploadField';
 
@@ -9,6 +9,7 @@ export interface WorkItemSubmissionConfig {
   enabled: boolean;
   deadline: string;
   note: string;
+  targetDriveUrl?: string;
 }
 
 interface WorkItemModalProps {
@@ -51,6 +52,7 @@ export function WorkItemModal({
   const [acceptsSubmissions, setAcceptsSubmissions] = useState(false);
   const [submissionDeadline, setSubmissionDeadline] = useState('');
   const [submissionNote, setSubmissionNote] = useState('');
+  const [targetDriveUrl, setTargetDriveUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -73,6 +75,7 @@ export function WorkItemModal({
       setAcceptsSubmissions(Boolean(submissionSetting?.enabled));
       setSubmissionDeadline(submissionSetting?.deadline || '');
       setSubmissionNote(submissionSetting?.note || '');
+      setTargetDriveUrl(submissionSetting?.targetDriveUrl || '');
     } else {
       setTitle('');
       setCode(nextAutoCode);
@@ -89,6 +92,7 @@ export function WorkItemModal({
       setAcceptsSubmissions(false);
       setSubmissionDeadline('');
       setSubmissionNote('');
+      setTargetDriveUrl('');
     }
   }, [open, item, submissionSetting, categories, nextAutoCode]);
 
@@ -132,6 +136,7 @@ export function WorkItemModal({
           enabled: acceptsSubmissions,
           deadline: submissionDeadline.trim(),
           note: submissionNote.trim(),
+          targetDriveUrl: targetDriveUrl.trim(),
         },
       );
       onClose();
@@ -430,9 +435,30 @@ export function WorkItemModal({
                     maxLength={300}
                     value={submissionNote}
                     onChange={(e) => setSubmissionNote(e.target.value)}
-                    placeholder="เช่น ส่งไฟล์ PDF แผนการสอนภาคเรียนที่ 2/2569 (ระบบจัดโฟลเดอร์ตามชื่อครูให้อัตโนมัติ)"
+                    placeholder="เช่น ส่งไฟล์ PDF แผนการสอนภาคเรียนที่ 2/2569 (ระบบสร้างโฟลเดอร์ตามชื่อครูให้อัตโนมัติ)"
                     className="h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13.5px] text-[#1b1b1b] placeholder:text-[#64748b] focus:border-[#0058e0] focus:outline-none"
                   />
+                </div>
+                <div className="sm:col-span-12">
+                  <label className="mb-1 block text-[13px] font-medium text-[#1b1b1b]">
+                    ลิงก์โฟลเดอร์ Google Drive ปลายทางสำหรับเก็บไฟล์ส่งงาน (ถ้าเว้นว่างจะใช้ลิงก์ Drive ด้านบน)
+                  </label>
+                  <input
+                    type="url"
+                    value={targetDriveUrl}
+                    onChange={(e) => setTargetDriveUrl(e.target.value)}
+                    placeholder="https://drive.google.com/drive/folders/..."
+                    className="h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13.5px] text-[#1b1b1b] placeholder:text-[#64748b] focus:border-[#0058e0] focus:outline-none"
+                  />
+                  <p className="mt-1 text-[12px] text-[#475569]">
+                    {targetDriveUrl.trim()
+                      ? extractGoogleDriveFolderId(targetDriveUrl)
+                        ? 'พบโฟลเดอร์ Google Drive ปลายทางแล้ว (อย่าลืมเชื่อมต่อสคริปต์ในแท็บ “ติดตามการส่งงาน” และแชร์สิทธิ์ “แก้ไขได้”)'
+                        : 'กรุณาวางลิงก์โฟลเดอร์ Google Drive (ขึ้นต้นด้วย https://drive.google.com/drive/folders/...)'
+                      : extractGoogleDriveFolderId(driveUrl)
+                        ? 'หากเว้นว่าง ระบบจะส่งเข้าโฟลเดอร์ Google Drive ด้านบนให้อัตโนมัติ (เมื่อเชื่อมต่อตัวช่วย Drive แล้ว)'
+                        : 'วางลิงก์โฟลเดอร์ Drive เปล่าของใครก็ได้ที่แชร์สิทธิ์แก้ไขแล้ว หรือไปตั้งค่าเพิ่มในแท็บ “ติดตามการส่งงาน”'}
+                  </p>
                 </div>
               </div>
             )}

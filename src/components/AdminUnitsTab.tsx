@@ -1,5 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Briefcase,
   Check,
   Copy,
@@ -13,8 +15,10 @@ import {
   Layers,
   Loader2,
   MessageSquareText,
+  Network,
   Pencil,
   Plus,
+  RefreshCw,
   Settings2,
   ShieldCheck,
   ShieldOff,
@@ -32,6 +36,20 @@ import {
   type RenderedPinTablePng,
   type TeacherPinTableRow,
 } from '../lib/pinTablePng';
+import {
+  ACADEMIC_ORG_TIER_META,
+  ACADEMIC_ORG_TIER_ORDER,
+  OFFICIAL_ACADEMIC_ORG_TEMPLATES,
+  applyTierToPosition,
+  getMissingOfficialOrgMembers,
+  inferAcademicOrgTier,
+  isLegacyUnseededAcademicUnit,
+  normalizeThaiPersonName,
+  templateToPositionText,
+  type AcademicOrgNode,
+  type AcademicOrgTier,
+} from '../lib/academicOrgChart';
+import { AcademicOrgChart } from './AcademicOrgChart';
 import { ImageUploadField } from './ImageUploadField';
 
 interface AdminUnitsTabProps {
@@ -130,12 +148,28 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
   const [savingUnit, setSavingUnit] = useState(false);
 
   // Member collapsible form state
+  const memberFormRef = useRef<HTMLFormElement | null>(null);
+  const [showOrgPreview, setShowOrgPreview] = useState(true);
+  const [syncingOrgChart, setSyncingOrgChart] = useState(false);
+  const [reorderingMembers, setReorderingMembers] = useState(false);
   const [showMemberForm, setShowMemberForm] = useState(false);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [memberName, setMemberName] = useState('');
   const [memberPosition, setMemberPosition] = useState('');
+  const [memberOrgTier, setMemberOrgTier] = useState<AcademicOrgTier>('staff');
   const [memberPhotoUrl, setMemberPhotoUrl] = useState('');
   const [savingMember, setSavingMember] = useState(false);
+
+  const missingOfficialMembers = useMemo(
+    () => (section === 'academic' ? getMissingOfficialOrgMembers(academicUnit) : []),
+    [section, academicUnit],
+  );
+  const isAcademicLegacyUnseeded = useMemo(
+    () =>
+      section === 'academic' &&
+      Boolean(academicUnit && isLegacyUnseededAcademicUnit(academicUnit.members)),
+    [section, academicUnit],
+  );
 
   // Task collapsible form state
   const [showTaskForm, setShowTaskForm] = useState(false);
@@ -366,6 +400,7 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
     setEditingMemberId(null);
     setMemberName('');
     setMemberPosition('');
+    setMemberOrgTier('staff');
     setMemberPhotoUrl('');
     setShowMemberForm(true);
   };
@@ -374,8 +409,85 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
     setEditingMemberId(member.id);
     setMemberName(member.fullName);
     setMemberPosition(member.position);
+    setMemberOrgTier(inferAcademicOrgTier(member.position));
     setMemberPhotoUrl(member.photoUrl);
     setShowMemberForm(true);
+    window.setTimeout(() => {
+      memberFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
+  };
+
+  const handleSelectOrgChartNode = (member: UnitMember, node: AcademicOrgNode) => {
+    if (node.isPersisted) {
+      handleEditMember(member);
+      return;
+    }
+    // Unsynced template node: open pre-filled form so admin can customize & save to DB right away
+    setEditingMemberId(null);
+    setMemberName(node.fullName);
+    const matchedTpl = OFFICIAL_ACADEMIC_ORG_TEMPLATES.find(
+      (t) => normalizeThaiPersonName(t.fullName) === normalizeThaiPersonName(node.fullName),
+    );
+    setMemberPosition(matchedTpl ? templateToPositionText(matchedTpl) : member.position);
+    setMemberOrgTier(node.tier);
+    setMemberPhotoUrl(node.photoUrl);
+    setShowMemberForm(true);
+    window.setTimeout(() => {
+      memberFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
+  };
+
+  const handleSelectOrgTier = (tier: AcademicOrgTier) => {
+    setMemberOrgTier(tier);
+    setMemberPosition((prev) => applyTierToPosition(tier, prev));
+  };
+
+  const handleSyncOfficialOrgChart = async () => {
+    if (!academicUnit) return;
+    setSyncingOrgChart(true);
+    try {
+      const entries = OFFICIAL_ACADEMIC_ORG_TEMPLATES.map((tpl, idx) => {
+        const matched = academicUnit.members.find(
+          (m) => normalizeThaiPersonName(m.fullName) === normalizeThaiPersonName(tpl.fullName),
+        );
+        return {
+          existingMemberId: matched?.id,
+          fullName: tpl.fullName,
+          position: templateToPositionText(tpl),
+          photoUrl: tpl.defaultPhotoUrl,
+          sortOrder: idx + 1,
+        };
+      });
+      const res = await api.syncAcademicOrgChartMembers(academicUnit.id, entries);
+      onDataChange(res.data);
+      onNotify('นำเข้าบุคลากรตามผังองค์กรครบ 7 คนลงฐานข้อมูลเรียบร้อยแล้ว (แก้ไข/ลบ/สลับลำดับได้ทุกคน)');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'นำเข้าข้อมูลผังองค์กรไม่สำเร็จ',
+        'error',
+      );
+    } finally {
+      setSyncingOrgChart(false);
+    }
+  };
+
+  const handleMoveMember = async (index: number, direction: -1 | 1) => {
+    if (!activeUnit || reorderingMembers) return;
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= activeUnit.members.length) return;
+    const nextList = [...activeUnit.members];
+    const [moved] = nextList.splice(index, 1);
+    nextList.splice(targetIdx, 0, moved);
+    setReorderingMembers(true);
+    try {
+      const res = await api.reorderUnitMembers(nextList.map((m) => m.id));
+      onDataChange(res.data);
+      onNotify('อัปเดตลำดับบุคลากรในผังองค์กรแล้ว');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'สลับลำดับไม่สำเร็จ', 'error');
+    } finally {
+      setReorderingMembers(false);
+    }
   };
 
   const closeMemberForm = () => {
@@ -383,6 +495,7 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
     setEditingMemberId(null);
     setMemberName('');
     setMemberPosition('');
+    setMemberOrgTier('staff');
     setMemberPhotoUrl('');
   };
 
@@ -910,9 +1023,75 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
           {/* INNER VIEW 1: MEMBERS & TEACHER PIN MANAGER */}
           {innerView === 'members' && (
             <div className="space-y-4 p-5">
+              {/* Interactive Live Org Chart Editor Preview (Academic Affairs Section Only) */}
+              {section === 'academic' && activeUnit && (
+                <div className="overflow-hidden rounded-2xl border border-[#cde0f5] bg-[#f8fbff]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#dce9f7] bg-white px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <Network className="h-4 w-4 text-[#0058e0]" />
+                      <span className="text-[14px] font-semibold text-[#0f294a]">
+                        ตัวอย่างผังองค์กรกลุ่มบริหารงานวิชาการ (คลิกที่รูปหรือชื่อเพื่อแก้ไข)
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {missingOfficialMembers.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleSyncOfficialOrgChart}
+                          disabled={syncingOrgChart}
+                          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[#0058e0] px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#0044b3] disabled:opacity-60"
+                        >
+                          {syncingOrgChart ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <RefreshCw className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {syncingOrgChart
+                              ? 'กำลังนำเข้า...'
+                              : `นำเข้าผังครบ 7 คนลงฐานข้อมูล (+${missingOfficialMembers.length})`}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowOrgPreview((prev) => !prev)}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] font-medium text-[#334155] hover:bg-[#f1f5f9]"
+                      >
+                        {showOrgPreview ? 'ซ่อนผังตัวอย่าง' : 'แสดงผังตัวอย่าง'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {isAcademicLegacyUnseeded && missingOfficialMembers.length > 0 && (
+                    <div className="border-b border-[#fde68a] bg-[#fffbeb] px-4 py-2.5 text-[12.5px] text-[#92400e]">
+                      บุคลากรต้นแบบที่ยังไม่บันทึกในฐานข้อมูล ({missingOfficialMembers.length} ท่าน):{' '}
+                      <strong>
+                        {missingOfficialMembers.map((m) => m.fullName).join(', ')}
+                      </strong>{' '}
+                      — กดปุ่ม <strong>“นำเข้าผังครบ 7 คนลงฐานข้อมูล”</strong> ด้านบน 1 ครั้งเพื่อให้แก้ไขชื่อ รูป ตำแหน่ง ลำดับ หรือตั้งรหัสครูได้ครบทุกคน
+                    </div>
+                  )}
+
+                  {showOrgPreview && (
+                    <div className="p-3 sm:p-4">
+                      <AcademicOrgChart
+                        academicUnit={activeUnit}
+                        schoolLogoUrl={data.settings.logoUrl}
+                        resolveMediaUrl={(u) => u || ''}
+                        variant="full"
+                        editableHint
+                        onSelectMember={handleSelectOrgChartNode}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Collapsible Add/Edit Member Form */}
               {showMemberForm && (
                 <form
+                  ref={memberFormRef}
                   onSubmit={handleSaveMember}
                   className="space-y-4 rounded-2xl border border-[#0058e0]/30 bg-[#f8fafc] p-5"
                 >
@@ -923,13 +1102,14 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                         {editingMemberId
                           ? 'แก้ไขข้อมูลบุคลากร'
                           : section === 'academic'
-                            ? 'เพิ่มบุคลากรในกลุ่มบริหารงานวิชาการ'
+                            ? 'เพิ่มบุคลากรในผังกลุ่มบริหารงานวิชาการ'
                             : `เพิ่มบุคลากรใน${activeUnit.shortName}`}
                       </span>
                     </h3>
                     <button
                       type="button"
                       onClick={closeMemberForm}
+                      aria-label="ปิดแบบฟอร์ม"
                       className="cursor-pointer rounded-lg p-1 text-[#64748b] hover:bg-white hover:text-[#1b1b1b]"
                     >
                       <X className="h-4 w-4" />
@@ -961,24 +1141,66 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                       </div>
                     </div>
 
-                    <div className="lg:col-span-6">
-                      <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
-                        ตำแหน่ง / หน้าที่ดูแล (พิมพ์แยกบรรทัดเป็นหัวข้อ • ได้)
-                      </label>
-                      <textarea
-                        rows={5}
-                        value={memberPosition}
-                        onChange={(e) => setMemberPosition(e.target.value)}
-                        placeholder={
-                          section === 'academic'
-                            ? 'งานทะเบียน\nงานตรวจสอบวุฒิการศึกษา\nงานประเมินสมรรถนะสำคัญของผู้เรียน'
-                            : 'หัวหน้ากลุ่มสาระฯ\nครูประจำวิชา'
-                        }
-                        className="w-full rounded-xl border border-[#cbd5e1] bg-white p-3 text-[14px] leading-relaxed focus:border-[#0058e0] focus:outline-none"
-                      />
-                      <p className="mt-1 text-[12px] text-[#64748b]">
-                        กด Enter ขึ้นบรรทัดใหม่ทีละข้อ ระบบจะแสดงเป็นหัวข้อจุด (•) ให้อัตโนมัติ
-                      </p>
+                    <div className="space-y-3 lg:col-span-6">
+                      {section === 'academic' && (
+                        <div>
+                          <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
+                            ระดับตำแหน่งในผังองค์กร
+                          </label>
+                          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                            {ACADEMIC_ORG_TIER_ORDER.map((tier) => {
+                              const meta = ACADEMIC_ORG_TIER_META[tier];
+                              const active = memberOrgTier === tier;
+                              return (
+                                <button
+                                  key={tier}
+                                  type="button"
+                                  onClick={() => handleSelectOrgTier(tier)}
+                                  className={`cursor-pointer rounded-lg border px-2.5 py-2 text-left text-[12.5px] font-medium transition-colors ${
+                                    active
+                                      ? 'border-[#0058e0] bg-[#e6f2ff] text-[#0058e0] ring-1 ring-[#0058e0]'
+                                      : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f1f5f9]'
+                                  }`}
+                                >
+                                  {meta.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="mb-1.5 block text-[13.5px] font-medium text-[#1b1b1b]">
+                          {section === 'academic' && memberOrgTier !== 'staff'
+                            ? 'ชื่อตำแหน่งที่แสดงใต้ชื่อในผังองค์กร'
+                            : 'ตำแหน่ง / หน้าที่ดูแล (พิมพ์แยกบรรทัดเป็นหัวข้อ • ได้)'}
+                        </label>
+                        <textarea
+                          rows={section === 'academic' ? 4 : 5}
+                          value={memberPosition}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setMemberPosition(val);
+                            if (section === 'academic') {
+                              setMemberOrgTier(inferAcademicOrgTier(val));
+                            }
+                          }}
+                          placeholder={
+                            section === 'academic'
+                              ? memberOrgTier !== 'staff'
+                                ? ACADEMIC_ORG_TIER_META[memberOrgTier].defaultPosition
+                                : 'งานทะเบียน\nงานตรวจสอบวุฒิการศึกษา\nงานประเมินสมรรถนะสำคัญของผู้เรียน'
+                              : 'หัวหน้ากลุ่มสาระฯ\nครูประจำวิชา'
+                          }
+                          className="w-full rounded-xl border border-[#cbd5e1] bg-white p-3 text-[14px] leading-relaxed focus:border-[#0058e0] focus:outline-none"
+                        />
+                        <p className="mt-1 text-[12px] text-[#64748b]">
+                          {section === 'academic' && memberOrgTier !== 'staff'
+                            ? 'ระบุชื่อตำแหน่งผู้บริหาร/หัวหน้ากลุ่ม เพื่อให้จัดวางบนแกนลำดับชั้นด้านบนของผังองค์กร'
+                            : 'กด Enter ขึ้นบรรทัดใหม่ทีละข้อ ระบบจะแสดงเป็นหัวข้อจุด (•) ในผังองค์กรให้อัตโนมัติ'}
+                        </p>
+                      </div>
                     </div>
                   </div>
 
@@ -1008,10 +1230,12 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
               {/* Clean Members List with Viewable Saved PINs */}
               {activeUnit.members.length > 0 ? (
                 <div className="space-y-3">
-                  {activeUnit.members.map((member) => {
+                  {activeUnit.members.map((member, memberIndex) => {
                     const savedPin = teacherPins[member.id] || '';
                     const pinVisible = isMemberPinVisible(member.id);
                     const isCopied = copiedMemberPinId === member.id;
+                    const memberTier = inferAcademicOrgTier(member.position);
+                    const tierMeta = ACADEMIC_ORG_TIER_META[memberTier];
 
                     return (
                       <div
@@ -1024,7 +1248,12 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                               <img
                                 src={member.photoUrl}
                                 alt={member.fullName}
-                                className="h-full w-full object-cover"
+                                referrerPolicy="no-referrer"
+                                className={`h-full w-full object-cover object-center ${
+                                  member.photoUrl.startsWith('/assets/org/')
+                                    ? 'scale-[1.12]'
+                                    : ''
+                                }`}
                               />
                             ) : (
                               <div className="flex h-full w-full items-center justify-center text-[#94a3b8]">
@@ -1037,6 +1266,13 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                               <p className="text-[15px] font-semibold text-[#1b1b1b]">
                                 {member.fullName}
                               </p>
+                              {section === 'academic' && (
+                                <span
+                                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${tierMeta.badgeClass}`}
+                                >
+                                  {tierMeta.shortLabel}
+                                </span>
+                              )}
                               {member.hasLogin ? (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#047857]">
                                   <ShieldCheck className="h-3.5 w-3.5" />
@@ -1138,6 +1374,30 @@ export function AdminUnitsTab({ data, onDataChange, onNotify }: AdminUnitsTabPro
                         </div>
 
                         <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveMember(memberIndex, -1)}
+                              disabled={memberIndex === 0 || reorderingMembers}
+                              aria-label={`เลื่อน ${member.fullName} ขึ้น`}
+                              title="เลื่อนขึ้น"
+                              className="inline-flex h-9 w-8 cursor-pointer items-center justify-center rounded-xl border border-[#cbd5e1] bg-white text-[#475569] hover:bg-[#e6f2ff] hover:text-[#0058e0] disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveMember(memberIndex, 1)}
+                              disabled={
+                                memberIndex === activeUnit.members.length - 1 || reorderingMembers
+                              }
+                              aria-label={`เลื่อน ${member.fullName} ลง`}
+                              title="เลื่อนลง"
+                              className="inline-flex h-9 w-8 cursor-pointer items-center justify-center rounded-xl border border-[#cbd5e1] bg-white text-[#475569] hover:bg-[#e6f2ff] hover:text-[#0058e0] disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                           <button
                             type="button"
                             onClick={() => openPinModal(member)}
