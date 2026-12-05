@@ -506,50 +506,79 @@ export const PortalView: React.FC<PortalViewProps> = ({
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#1b1b1b]">
-      {/* 1. Sky-Blue School Header Banner (#0099ff + Optional Custom Banner Image) */}
-      <header className="relative flex items-center overflow-hidden bg-[#0099ff] text-white sm:min-h-[148px]">
-        {headerBannerSrc && (
+      {/* 1. Sky-Blue School Header Banner (#0099ff + Full-Width Proportional Banner Image) */}
+      <header className="relative w-full overflow-hidden bg-[#0099ff] text-white">
+        {headerBannerSrc ? (
           <>
-            <img
-              src={headerBannerSrc}
-              alt="ภาพปกโรงเรียน"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-top"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#003594]/62 via-[#0052cc]/26 via-34% to-transparent to-54%"
-            />
+            <div className="relative w-full">
+              <img
+                src={headerBannerSrc}
+                alt="ภาพปกโรงเรียน"
+                className="block h-auto w-full"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-[#003594]/62 via-[#0052cc]/26 via-34% to-transparent to-54% md:block"
+              />
+              <div className="hidden md:absolute md:inset-0 md:flex md:items-center">
+                <div className="mx-auto flex w-full items-center gap-3.5 px-5 lg:gap-4 lg:px-6 xl:gap-5 xl:px-8">
+                  <SchoolCrest
+                    logoUrl={settings.logoUrl}
+                    shortName={settings.schoolShortName}
+                    inverted
+                    className="h-16 lg:h-[84px] xl:h-[98px] 2xl:h-[114px]"
+                  />
+                  <div className="min-w-0 max-w-[46%]">
+                    <h1 className="inline-block border-b border-white/90 pb-0.5 text-[17px] leading-tight font-bold text-white [text-shadow:0_1px_4px_rgba(0,22,66,0.85),0_2px_10px_rgba(0,22,66,0.45)] lg:pb-1 lg:text-[22px] xl:text-[25px] 2xl:text-[28px]">
+                      {settings.schoolName}
+                    </h1>
+                    <p className="mt-1 text-[11px] leading-snug font-medium text-white [text-shadow:0_1px_4px_rgba(0,22,66,0.9),0_2px_8px_rgba(0,22,66,0.5)] lg:text-[13px] xl:text-[14px] 2xl:text-[15.5px]">
+                      {settings.departmentName || 'กลุ่มบริหารงานวิชาการ'} •{' '}
+                      {settings.affiliation || 'สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาศรีสะเกษ ยโสธร'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile (< 768px): keep the banner 100% uncropped above with legible title strip below */}
+            <div className="flex items-center gap-3 bg-gradient-to-r from-[#0058e0] via-[#007be8] to-[#0099ff] px-3 py-2.5 sm:px-5 md:hidden">
+              <SchoolCrest
+                logoUrl={settings.logoUrl}
+                shortName={settings.schoolShortName}
+                inverted
+                className="h-12 sm:h-14"
+              />
+              <div className="min-w-0 flex-1">
+                <h1 className="inline-block border-b border-white/85 pb-0.5 text-[17px] leading-tight font-bold text-white sm:text-[19px]">
+                  {settings.schoolName}
+                </h1>
+                <p className="mt-0.5 text-[11.5px] leading-snug font-medium text-white/95 sm:text-[12.5px]">
+                  {settings.departmentName || 'กลุ่มบริหารงานวิชาการ'} •{' '}
+                  {settings.affiliation || 'สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาศรีสะเกษ ยโสธร'}
+                </p>
+              </div>
+            </div>
           </>
+        ) : (
+          <div className="relative mx-auto flex min-h-[120px] w-full items-center gap-4 px-3 py-3.5 sm:min-h-[148px] sm:gap-5 sm:px-5 lg:px-6 xl:px-8">
+            <SchoolCrest
+              logoUrl={settings.logoUrl}
+              shortName={settings.schoolShortName}
+              inverted
+              className="h-[72px] sm:h-[96px]"
+            />
+            <div className="min-w-0 flex-1">
+              <h1 className="inline-block border-b border-white/90 pb-1 text-[20px] leading-tight font-bold text-white [text-shadow:0_1px_4px_rgba(0,22,66,0.85),0_2px_10px_rgba(0,22,66,0.45)] sm:text-[24px]">
+                {settings.schoolName}
+              </h1>
+              <p className="mt-1 text-[13px] leading-snug font-medium text-white [text-shadow:0_1px_4px_rgba(0,22,66,0.9),0_2px_8px_rgba(0,22,66,0.5)] sm:text-[14px]">
+                {settings.departmentName || 'กลุ่มบริหารงานวิชาการ'} •{' '}
+                {settings.affiliation || 'สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาศรีสะเกษ ยโสธร'}
+              </p>
+            </div>
+          </div>
         )}
-
-        <div className="relative mx-auto flex w-full items-center gap-4 px-3 py-3.5 sm:gap-5 sm:px-5 lg:px-6 xl:px-8">
-          <div className="hidden sm:block">
-            <SchoolCrest
-              logoUrl={settings.logoUrl}
-              shortName={settings.schoolShortName}
-              size={96}
-              inverted
-            />
-          </div>
-          <div className="sm:hidden">
-            <SchoolCrest
-              logoUrl={settings.logoUrl}
-              shortName={settings.schoolShortName}
-              size={76}
-              inverted
-            />
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <h1 className="inline-block border-b border-white/90 pb-1 text-[20px] leading-tight font-bold text-white [text-shadow:0_1px_4px_rgba(0,22,66,0.85),0_2px_10px_rgba(0,22,66,0.45)] sm:text-[24px]">
-              {settings.schoolName}
-            </h1>
-            <p className="mt-1 text-[13px] leading-snug font-medium text-white [text-shadow:0_1px_4px_rgba(0,22,66,0.9),0_2px_8px_rgba(0,22,66,0.5)] sm:text-[14px]">
-              {settings.departmentName || 'กลุ่มบริหารงานวิชาการ'} •{' '}
-              {settings.affiliation || 'สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาศรีสะเกษ ยโสธร'}
-            </p>
-          </div>
-        </div>
       </header>
 
       {/* 2. Sticky Royal-Blue Navbar (#0058e0) */}

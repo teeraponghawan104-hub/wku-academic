@@ -566,11 +566,13 @@ export function SchoolCrest({
   shortName = 'ว.ค.อ.',
   size = 64,
   inverted = false,
+  className,
 }: {
   logoUrl?: string;
   shortName?: string;
   size?: number;
   inverted?: boolean;
+  className?: string;
 }) {
   const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
   const raw = (logoUrl && logoUrl.trim()) || '/school-logo.png';
@@ -581,16 +583,16 @@ export function SchoolCrest({
       <img
         src={src}
         alt={`ตราสัญลักษณ์ ${shortName}`}
-        style={{ height: size }}
-        className="w-auto shrink-0 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.18)]"
+        style={className ? undefined : { height: size }}
+        className={`w-auto shrink-0 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.18)] ${className || ''}`}
       />
     );
   }
 
   return (
     <div
-      style={{ height: size }}
-      className="flex shrink-0 items-center justify-center"
+      style={className ? undefined : { height: size }}
+      className={`flex shrink-0 items-center justify-center ${className || ''}`}
     >
       <img
         src={src}
